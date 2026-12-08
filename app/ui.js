@@ -190,7 +190,7 @@ ${typeof verifiedBlock=='function'?verifiedBlock():''}<h3>Heroes played</h3>${hs
 <h3>Your data</h3><textarea id="pfData" rows=5 placeholder="Export fills this box. Paste a profile here and press Import."></textarea><div class=st id="pfMsg" style="margin:6px 0"></div>
 <div class=btns><button onclick="exportProf()">Export</button><button onclick="importProf()">Import</button><button onclick="resetStats(this)">Reset stats</button></div>
 <div class=btns style="margin-top:20px"><button class="go" onclick="showMenu()">Back to menu</button></div>`}
-function showSetup(){$('#menu').hidden=true;$('#setup').hidden=false;scrollTo(0,0)}
+function showSetup(){$('#menu').hidden=true;$('#setup').hidden=false;const s=$('#setup');if(s)s.scrollTop=0;scrollTo(0,0);const b=document.querySelector('#slots .slot');if(b&&matchMedia('(hover:hover)').matches)b.focus({preventScroll:true})}
 function showMenu(){$('#profile').hidden=true;$('#setup').hidden=true;$('#menu').hidden=false;menuUser();menuFocus();scrollTo(0,0)}
 /* the account chip on the main menu: avatar, name, and a log in / log out icon */
 function menuUser(){const nm=$('#mmName'),av=$('#mmAva'),out=$('#mmOut');if(!nm)return;const signed=typeof AU!=='undefined'&&!!AU.user;
@@ -273,22 +273,35 @@ function render(){
  setPanel(`<h3>${u.name}'s turn (${G.names[u.team]}) — HP ${u.hp} · MP ${u.mp}</h3><small style="color:var(--mu)">${H[u.hero].p}</small><div class=btns style="margin-top:10px">`+
   acts(u).map((a,i)=>`<button onclick="pick(${i})" ${u.mp<a.c||a.dis||(a.t!='none'&&!targets(a,u).length)?'disabled':''} style="${G.sel==a?'outline:2px solid var(--ink)':''}">${a.n}${a.c?` (${a.c} MP)`:''}<small>${a.d}</small></button>`).join('')+
   `</div>${u.pts?`<div>${ico('upg')} <b>${u.pts}</b> upgrade point(s):<div class=btns style="margin-top:8px">${H[u.hero].s.map((s,i)=>`<button onclick="upg(${i})" ${u.sl[i]>=3?'disabled':''}>Upgrade ${s[0]} (Lv ${u.sl[i]}→${u.sl[i]+1})</button>`).join('')}</div><small style="margin-top:8px">Each level: −1 MP cost and a stronger effect (attack skills +2 dmg, heals/MP +2, stun/curse odds +1, buffs +1). Max level 3.</small></div>`:''}${G.sel?'<p> Pick a highlighted target for <b>'+G.sel.n+'</b>'+(G.sel.t=='enemy2'?' (two targets)':'')+'</p>':'<p>Choose an action.</p>'}`,'t'+u.id+'-'+G.tick)}
-const S={size:2,mode:'elim',picks:{A:[],B:[],C:[],D:[]},pn:{A:[],B:[],C:[],D:[]},king:{A:0,B:0},ffaN:3,slot:null,pend:null},HN=Object.keys(H).filter(k=>!H[k].hid);
+const S={size:5,mode:'elim',picks:{A:[],B:[],C:[],D:[]},pn:{A:[],B:[],C:[],D:[]},king:{A:0,B:0},ffaN:3,slot:null,pend:null},HN=Object.keys(H).filter(k=>!H[k].hid);
 const MODES={elim:'Elimination',dm:'Deathmatch',king:'Protect the King',crown:'Crown',ffa:'Free-for-all'};
+const MLABEL={elim:'Elimination',dm:'Deathmatch',king:'Protect',crown:'Crown',ffa:'Free for All'};
+/* artwork per game mode: save a file next to index.html and name it here, e.g. {elim:'mode-elim.png'}; '' keeps the grey square */
+const MART={elim:'',dm:'',king:'',crown:'',ffa:''};
 const MDESC={elim:'Knock out every enemy hero. The last team standing wins.',dm:'Heroes respawn. The first team to the kill goal wins.',king:'Pick one King per team. If your King falls, your team loses.',crown:'One hero holds the Crown and scores a point each of its turns. Kill the holder to steal it. Heroes respawn.',ffa:'Every player for themselves, 3 or 4 players. The last hero standing wins.'};
 const TL=()=>S.mode=='ffa'?[...'ABCD'.slice(0,S.ffaN)]:['A','B'];
 function buildSetup(){
  if(S.pn.A[0]===undefined&&PROF.name)S.pn.A[0]=PROF.name;
- const old={};for(const q of 'ABCD')old[q]=$('#name'+q)?.value;const ffa=S.mode=='ffa';
- $('#sizeLbl').textContent=ffa?'Players':'Team size';$('#sizeSeg').innerHTML=(ffa?[3,4]:[2,3,4,5]).map(n=>`<button class="${(ffa?S.ffaN:S.size)==n?'on':''}" onclick="${ffa?'S.ffaN':'S.size'}=${n};buildSetup()">${ffa?n+' players':n+'v'+n}</button>`).join('');
- $('#modeSeg').innerHTML=Object.entries(MODES).map(([v,l])=>`<button class="${S.mode==v?'on':''}" onclick="S.mode='${v}';buildSetup()">${l}</button>`).join('');$('#modeDesc').textContent=MDESC[S.mode];
- $('#goalL').hidden=S.mode!='dm'&&S.mode!='crown';$('#goalL').firstChild.textContent=S.mode=='crown'?'Points to win ':'Kills to win ';
- let h='';
- const TLs=TL(),nn=ffa?1:S.size;for(const t of TLs){const p=S.picks[t];p.length=Math.min(p.length,nn);if(S.king[t]>=nn)S.king[t]=0;
-  while(p.length<nn)p.push(HN.find(k=>!p.includes(k)&&!TLs.slice(0,TLs.indexOf(t)).some(q=>S.picks[q].includes(k)))||HN.find(k=>!p.includes(k)));
-  h+=`<div><input id="name${t}" value="${esc(old[t]||(ffa?'Player ':'Team ')+t)}" maxlength=20 style="width:100%;color:var(--${t=='A'?'a':'b'});font:700 19px 'Redaction 35','Scheherazade New',Georgia,serif" placeholder="Team name">`+
-  p.map((k,i)=>`<input class="pn-in" maxlength=16 placeholder="Player ${i+1} name" value="${esc(S.pn[t][i]||'')}" oninput="S.pn['${t}'][${i}]=this.value"><button class="slot" onclick="openPick('${t}',${i})"><b>${k}</b> <span class=st>HP ${H[k].hp} · MP ${H[k].mp}</span><br><span class=st>Player ${i+1} · tap to change</span></button>${S.mode=='king'?`<button class="ksel ${S.king[t]==i?'on':''}" onclick="S.king['${t}']=${i};buildSetup()">${S.king[t]==i?'King':'Make king'}</button>`:''}`).join('')+'</div>'}
- $('#slots').classList.toggle('many',TLs.length>2);$('#slots').innerHTML=h}
+ const old={};for(const q of 'ABCD'){const e=document.getElementById('name'+q);if(e&&e.type!=='hidden')old[q]=e.value}S.nums={};
+ const ffa=S.mode=='ffa',TLs=TL(),nn=ffa?1:S.size;
+ $('#sizeLbl').textContent=ffa?'Players':'Team size';$('#sizeSeg').setAttribute('aria-label',ffa?'Number of players':'Team size');
+ $('#sizeSeg').innerHTML=(ffa?[3,4]:[2,3,4,5]).map(n=>{const on=(ffa?S.ffaN:S.size)==n;return`<button class="su-size${on?' on':''}" aria-pressed="${on}" onclick="${ffa?'S.ffaN':'S.size'}=${n};buildSetup()">${ffa?n+' players':n+'v'+n}</button>`}).join('');
+ $('#modeSeg').innerHTML=Object.keys(MODES).map(v=>{const on=S.mode==v;return`<button class="su-mode${on?' on':''}" aria-pressed="${on}" onclick="S.mode='${v}';buildSetup()" style="--art:${MART[v]?`url('${MART[v]}')`:'none'}"><span class="su-thumb" aria-hidden="true"></span><span class="su-mlabel">${MLABEL[v]}</span></button>`}).join('');
+ $('#modeDesc').textContent=MDESC[S.mode];
+ const goalOn=S.mode=='dm'||S.mode=='crown';$('#goalL').hidden=!goalOn;if(goalOn)$('#goalL').firstElementChild.textContent=S.mode=='crown'?'Points to Win':'Kills to Win';
+ for(const t of TLs){const p=S.picks[t];p.length=Math.min(p.length,nn);if(S.king[t]>=nn)S.king[t]=0;
+  while(p.length<nn)p.push(HN.find(k=>!p.includes(k)&&!TLs.slice(0,TLs.indexOf(t)).some(q=>S.picks[q].includes(k)))||HN.find(k=>!p.includes(k)))}
+ let h='',num=0;
+ const rows=q=>{const p=S.picks[q];return p.map((k,i)=>{num++;S.nums[q+i]=num;return`<div class="su-player${S.mode=='king'?' hasking':''}">`+
+  `<span class="su-plab" aria-hidden="true">Player ${String(num).padStart(2,'0')}:</span>`+
+  `<button class="slot" id="slot${q}${i}" onclick="openPick('${q}',${i})" aria-label="Player ${num}, ${k}. Change hero">${k}</button>`+
+  `<input class="pn-in" id="pn${q}${i}" maxlength="16" tabindex="-1" aria-hidden="true" value="${esc(S.pn[q][i]||'')}" oninput="S.pn['${q}'][${i}]=this.value">`+
+  (S.mode=='king'?`<button class="ksel${S.king[q]==i?' on':''}" aria-pressed="${S.king[q]==i}" title="${S.king[q]==i?'This player is the King':'Make this player the King'}" onclick="S.king['${q}']=${i};buildSetup()">${ico('crown')}</button>`:'')+
+  `</div>`}).join('')};
+ if(ffa){h+=`<div class="su-team"><div class="su-thead"><span class="su-th">Players</span><span class="su-cols">Name</span></div>`+TLs.map(t=>rows(t)).join('')+`</div>`;
+  h+=TLs.map((t,i)=>`<input type="hidden" id="name${t}" value="${esc(old[t]||'Player '+String(i+1).padStart(2,'0'))}">`).join('')}
+ else h+=TLs.map((t,ti)=>`<div class="su-team"><div class="su-thead"><span class="su-teamname"><input id="name${t}" maxlength="20" value="${esc(old[t]||'Team '+t)}" aria-label="Team ${t} name"><span class="su-colon">:</span></span>${ti?'<span class="su-cols su-cols-b">Name</span>':'<span class="su-cols">Name</span>'}</div>`+rows(t)+`</div>`).join('');
+ $('#slots').innerHTML=h;$('#slots').classList.toggle('many',TLs.length>2)}
 const A=(...x)=>[1,2,3].map(L=>`+${2*L} damage`+(x.length?' · '+x[L-1]:''));
 const UP={'Cross Slash':A('splash 70%','splash 90%','splash 100%'),'Shield Bash':['stun on 3+','stun on 2+','stun on 1+'],
 'Brutal Consequence':A('penalty lasts 1 turn','no penalty','no penalty'),'Arm Wrestle':A('self-damage 3','self-damage 1','self-damage 1'),
@@ -312,16 +325,19 @@ function drawTree(){const{k,u}=TR,h=H[k],inGame=G&&!$('#game').hidden;
  $('#trBody').innerHTML=`<h2 style="margin:0">${k}</h2><div class=st>HP ${h.hp} · MP ${h.mp}${u?` · upgrade points: ${u.pts} · XP ${u.xp}/${u.next}`:''}</div><div class=card style="margin:8px 0"> <b>Passive</b> — ${h.p}</div><div class=cols>`+
  h.s.map((s,i)=>{const lv=u?u.sl[i]:0;return`<div class=br><b>Skill ${i+1}: ${s[0]}</b><div class="node base">Lv 0 · ${s[1]} MP · ${s[3]}</div>`+
   [1,2,3].map(L=>{const can=u&&u===G.cur&&!G.busy&&u.pts>0&&L==lv+1;return`<div class="node ${L<=lv?'got':can?'can':''}" ${can?`onclick="upg(${i});drawTree()"`:''}>${L<=lv?'Owned':can?ico('upg')+' Click to upgrade':'Locked'} Lv ${L} · ${Math.max(1,s[1]-L)} MP · ${UP[s[0]][L-1]}</div>`}).join('')+'</div>'}).join('')+'</div><div class=st>Every level also lowers the MP cost by 1 (minimum 1). Upgrades are earned with XP during the match.</div>'}
-function openPick(t,i){S.slot=[t,i];S.pend=S.picks[t][i];$('#pkTitle').textContent=`${$('#name'+t).value||'Team '+t} — Player ${i+1}`;drawPick();$('#picker').hidden=false}
+function openPick(t,i){S.slot=[t,i];S.pend=S.picks[t][i];$('#pkTitle').textContent=`${$('#name'+t).value||'Team '+t} — Player ${i+1}`;const n=$('#pkName');n.value=S.pn[t][i]||'';n.placeholder='Player '+String((S.nums&&S.nums[t+i])||i+1).padStart(2,'0');drawPick();$('#picker').hidden=false}
+/* the roster shows hero names; a player's own name is set here */
+function pickerName(v){if(!S.slot)return;const[t,i]=S.slot;S.pn[t][i]=v;const el=document.getElementById('pn'+t+i);if(el)el.value=v;try{if(typeof MP!=='undefined'&&MP.on&&!MP.started&&typeof mpSync==='function')mpSync()}catch(e){}}
 function drawPick(){const[t,i]=S.slot,p=S.picks[t];
  $('#pkGrid').innerHTML=HN.map(k=>{const taken=p.includes(k)&&p[i]!=k;return`<button class="tile ${S.pend==k?'sel':''}" ${taken?'disabled':''} onclick="S.pend='${k}';drawPick()" ondblclick="confirmPick()"><b>${k}</b><br><small>HP ${H[k].hp} · MP ${H[k].mp}</small>${taken?'<br><small>taken</small>':''}</button>`}).join('');
  const k=S.pend;$('#pkOk').disabled=!k;
  $('#pkInfo').innerHTML=k?`<b>${k}</b> — HP ${H[k].hp} · MP ${H[k].mp}<br>Passive: ${H[k].p}<br>`+H[k].s.map(x=>` <b>${x[0]}</b> (${x[1]} MP): ${x[3]}`).join('<br>')+`<br><button onclick="openTree('${k}')"> View skill tree</button>`:'Tap a hero to see details.'}
-function confirmPick(){if(!S.pend)return;const[t,i]=S.slot;S.picks[t][i]=S.pend;closePick();buildSetup()}
+function confirmPick(){if(!S.pend)return;const[t,i]=S.slot;S.picks[t][i]=S.pend;closePick();buildSetup();const b=document.getElementById('slot'+t+i);if(b&&matchMedia('(hover:hover)').matches)b.focus({preventScroll:true})}
 function randPick(){const[t,i]=S.slot;const f=HN.filter(k=>!S.picks[t].includes(k)||S.picks[t][i]==k);S.pend=f[Math.floor(Math.random()*f.length)];drawPick()}
 function closePick(){$('#picker').hidden=true}
 async function start(){
- const TLs=TL(),cfg={mode:S.mode,size:S.size,teams:TLs,picks:S.picks,pn:S.pn,king:S.king,goal:+$('#goal').value,xp:+$('#xp').value,names:Object.fromEntries(TLs.map(q=>[q,$('#name'+q).value.trim()||(S.mode=='ffa'?'Player ':'Team ')+q]))};
+ const TLs=TL(),nn=S.mode=='ffa'?1:S.size;let nx=0;const pn={};for(const t of TLs){pn[t]=[];for(let i=0;i<nn;i++){nx++;pn[t][i]=(S.pn[t]||[])[i]||('Player '+String(nx).padStart(2,'0'))}}
+ const cfg={mode:S.mode,size:S.size,teams:TLs,picks:S.picks,pn,king:S.king,goal:+$('#goal').value,xp:+$('#xp').value,names:Object.fromEntries(TLs.map(q=>[q,$('#name'+q).value.trim()||(S.mode=='ffa'?'Player ':'Team ')+q]))};
  const r=newGame(cfg);if(r.error)return $('#err').textContent=r.error;
  $('#menu').hidden=true;$('#setup').hidden=true;$('#game').hidden=false;buildStage();buildChat();gtab('heroes');
  await advance();G.busy=false;render()}

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Scheherazade+New:wght@400;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Scheherazade+New:wght@400;700&display=swap"></noscript>
+<html lang="en"><head><meta charset="utf-8"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Redaction+35:wght@400;700&family=Scheherazade+New:wght@400;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Redaction+35:wght@400;700&family=Scheherazade+New:wght@400;700&display=swap"></noscript>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#1e1d1a">
 <link rel="manifest" href="manifest.webmanifest">
@@ -36,14 +36,28 @@
 </main>
 </div>
 <div id="profile" hidden></div>
-<div id="setup" hidden><h1>DRPG</h1><div id="mpbar" class="card" hidden style="margin-bottom:14px"></div>
-<div class="row"><span id="sizeLbl">Team size</span> <span class="seg" id="sizeSeg"></span></div>
-<div class="row">Mode <span class="seg" id="modeSeg"></span></div><div class=st id="modeDesc" style="margin:-6px 0 10px"></div>
-<div class="row"><label id="goalL">Kills to win <input id="goal" type="number" value="20" min="1"></label><label>XP per upgrade <input id="xp" type="number" value="25" min="1"></label><label id="ttlL" hidden>Turn timer <select id="ttl"><option value="0">Off</option><option value="30">30 s</option><option value="60" selected>60 s</option><option value="90">90 s</option></select></label></div>
-<div class="cols" id="slots"></div><p id="err" style="color:var(--b)"></p><div class=btns style="margin-top:16px"><button class="go" id="goBtn" onclick="start()">Start game</button><button onclick="showMenu()">Back to menu</button><button onclick="openTree(S.pend||HN[0])"> Skill trees</button><button onclick="openGuide()">Player guide</button><button class="snd" onclick="SFX.toggle()">Sound: on</button></div></div>
+<div id="setup" hidden>
+<div class="su-left">
+<header class="su-brand"><img class="su-logo" src="logo.svg" alt="DRPG" width="200" height="42"><h1 class="su-title">Start game</h1></header>
+<div id="mpbar" hidden></div>
+<div class="su-modes" id="modeSeg" role="group" aria-label="Game mode"></div>
+<p class="su-desc" id="modeDesc"></p>
+<div class="su-config">
+<div class="su-sizes"><span class="su-sr" id="sizeLbl">Team size</span><div class="su-seg" id="sizeSeg" role="group" aria-label="Team size"></div></div>
+<div class="su-fields">
+<label class="su-field"><span>XP per Upgrade</span><input id="xp" type="number" value="25" min="1" inputmode="numeric"></label>
+<label class="su-field" id="goalL"><span>Kills to Win</span><input id="goal" type="number" value="20" min="1" inputmode="numeric"></label>
+<label class="su-field" id="ttlL" hidden><span>Turn timer</span><select id="ttl"><option value="0">Off</option><option value="30">30 s</option><option value="60" selected>60 s</option><option value="90">90 s</option></select></label>
+</div>
+</div>
+<p class="su-err" id="err"></p>
+<div class="su-actions"><button class="su-btn su-back" onclick="showMenu()">Back to menu</button><button class="su-btn su-start" id="goBtn" onclick="start()">Start game</button></div>
+</div>
+<aside class="su-right" aria-label="Players"><div id="slots" class="su-roster"></div></aside>
+</div>
 <div id="mpprof" hidden onclick="if(event.target==this)this.hidden=true"><div class="pk"><div id="mpProfBody"></div><div class=btns style="margin-top:14px"><button onclick="$('#mpprof').hidden=true">Close</button></div></div></div>
 <div id="mpjoin" hidden onclick="if(event.target==this)this.hidden=true"><div class="pk"><h2 style="margin-top:0">Play online</h2><div id="mpBody"></div><div class=btns style="margin-top:14px"><button onclick="$('#mpjoin').hidden=true">Close</button></div></div></div>
-<div id="picker" hidden onclick="if(event.target==this)closePick()"><div class="pk"><h2 id="pkTitle" style="margin-top:0"></h2><div id="pkGrid"></div><div id="pkInfo" class="card">Tap a hero to see details.</div>
+<div id="picker" hidden onclick="if(event.target==this)closePick()"><div class="pk"><h2 id="pkTitle" style="margin-top:0"></h2><div class="pkname"><label for="pkName">Player name</label><input id="pkName" maxlength="16" placeholder="Player 1" oninput="pickerName(this.value)"></div><div id="pkGrid"></div><div id="pkInfo" class="card">Tap a hero to see details.</div>
 <div class=btns style="margin-top:12px"><button class="go" id="pkOk" onclick="confirmPick()" disabled>Confirm</button><button onclick="randPick()"> Random</button><button onclick="closePick()">Cancel</button></div></div></div>
 <div id="tree" hidden onclick="if(event.target==this)this.hidden=true"><div class="pk"><div id="trTabs"></div><div id="trBody"></div><div class=btns style="margin-top:12px"><button onclick="$('#tree').hidden=true">Close</button></div></div></div>
 <div id="guide" hidden onclick="if(event.target==this)this.hidden=true"><div class="pk"><div id="gdBody" class="gd"></div><div class=btns style="margin-top:12px"><button onclick="$('#guide').hidden=true">Close</button></div></div></div>

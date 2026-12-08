@@ -323,3 +323,155 @@ html:has(#menu:not([hidden])){background:#1e1d1a}
 @media(max-height:720px){#menu .mm-logo{margin-bottom:28px}#menu .mm-logo img{width:min(300px,100%)}#menu .mm-item{font-size:28px;padding:6px 16px}#menu .mm-user{margin-top:20px;padding:10px}#menu .mm-ava{width:40px;height:40px}}
 /* startup screen matches the menu it leads to */
 #boot{background:#1e1d1a;color:#fff}#boot .bmsg,#boot .bslow,#boot .bfail{color:#bdbdb5}#boot .spin{color:#ffc300}
+
+/* ===== start game screen: built from the Figma "Start game" frame =====
+   yellow = active / focused, dark grey = hover, light grey boxes = reserved for mode artwork */
+#setup{--su-bg:#1e1d1a;--su-y:#ffc300;--su-grey:#424242;--su-slot:#d9d9d9;--su-mut:#bdbdb5;
+ position:fixed;inset:0;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) clamp(360px,34.5vw,496px);
+ overflow:auto;background:var(--su-bg);color:#fff;font-family:'Redaction 35','Scheherazade New',Georgia,serif;scrollbar-color:var(--su-grey) var(--su-bg);
+ max-width:none;margin:0;padding:0}
+#setup[hidden]{display:none}
+html:has(#setup:not([hidden])){background:#1e1d1a}
+#setup [hidden]{display:none!important}
+#setup button{box-shadow:none}
+#setup label{text-transform:none;letter-spacing:0;font-size:inherit}
+#setup .su-left{display:flex;flex-direction:column;min-width:0;padding:clamp(24px,6.5vh,67px) clamp(24px,3.3vw,48px) 48px clamp(20px,5.6vw,80px)}
+#setup .su-brand{margin:0}
+#setup .su-logo{display:block;width:clamp(150px,13.9vw,200px);height:auto}
+#setup .su-title{font:400 clamp(56px,7vw,104px)/1 'Redaction 35','Scheherazade New',Georgia,serif;letter-spacing:.005em;color:var(--su-y);text-transform:uppercase;margin:20px 0 0;white-space:nowrap}
+#setup .su-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* room bar while playing online */
+#setup #mpbar{border:1px solid var(--su-grey);color:#fff;font:400 13px/1.55 'Redaction 35',Georgia,serif;padding:10px 14px;margin:20px 0 0;max-width:816px}
+#setup #mpbar .st,#setup #mpbar small{color:var(--su-mut);font-size:12px}
+#setup #mpbar a{color:var(--su-y)}
+#setup #mpbar .net{border-color:var(--su-grey)}
+
+/* the five game modes: a grey artwork square now, an image later (set --art on the button) */
+#setup .su-modes{display:flex;flex-wrap:wrap;gap:18px;margin-top:clamp(48px,7vw,100px)}
+#setup .su-mode{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:18px;width:90px;flex:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#setup .su-thumb{width:100%;aspect-ratio:1;border:5px solid transparent;background-color:var(--su-slot);background-image:var(--art,none);background-size:cover;background-position:center;background-clip:padding-box;transition:border-color .15s,box-shadow .15s}
+#setup .su-mode.on .su-thumb{border-color:var(--su-y)}
+@media(hover:hover){#setup .su-mode:not(.on):hover .su-thumb{box-shadow:inset 0 0 0 1px #fff}}
+#setup .su-mode:focus-visible .su-thumb{border-color:var(--su-y)}
+#setup .su-mode:active .su-thumb{border-color:var(--su-y)}
+#setup .su-mlabel{font:400 15px/1.15 'Redaction 35',Georgia,serif;color:#fff;white-space:nowrap;text-align:center;transition:color .15s}
+#setup .su-mode.on .su-mlabel{color:var(--su-y)}
+#setup .su-mode:disabled{cursor:not-allowed}
+#setup .su-mode:disabled .su-thumb{opacity:.35}
+#setup .su-mode:disabled .su-mlabel{color:var(--su-mut)}
+#setup .su-desc{font:400 15px/1.45 'Redaction 35',Georgia,serif;color:#fff;margin:38px 0 0;max-width:72ch}
+
+/* team size, on the left; the two goal fields stack on the right */
+#setup .su-config{display:flex;align-items:flex-start;justify-content:space-between;gap:24px 32px;flex-wrap:wrap;margin-top:28px;min-height:128px}
+#setup .su-seg{display:flex;flex-wrap:wrap;gap:18px}
+#setup .su-size{width:90px;height:56px;padding:0;border:1px solid var(--su-grey);background:transparent;color:#fff;font:400 16px/1 'Redaction 35',Georgia,serif;letter-spacing:.02em;text-transform:none;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+@media(hover:hover){#setup .su-size:hover:not(:disabled):not(.on){background:var(--su-grey);border-color:var(--su-grey)}}
+#setup .su-size.on{background:var(--su-y);border-color:var(--su-y);color:var(--su-bg)}
+#setup .su-size:focus-visible{outline:none;box-shadow:inset 0 0 0 1px #fff}
+#setup .su-size:active{padding:0;border-width:1px}
+#setup .su-size:disabled{background:transparent;border-color:#333;color:#8f8f8f;cursor:not-allowed}
+#setup .su-size.on:disabled{background:var(--su-grey);border-color:var(--su-grey);color:var(--su-mut)}
+#setup .su-fields{display:flex;flex-direction:column;gap:16px;margin-left:auto;margin-right:74px}
+#setup .su-field{display:grid;grid-template-columns:auto 92px;gap:12px;align-items:center;justify-content:end;color:#fff;font:400 15px/1.2 'Redaction 35',Georgia,serif}
+#setup .su-field>span{text-align:right;white-space:nowrap}
+#setup .su-field>span::after{content:':'}
+#setup .su-field input{width:92px;height:56px;margin:0;padding:0;border:0;background:var(--su-grey);color:#fff;text-align:center;font:400 17px/1 'Redaction 35',Georgia,serif;transition:background .15s}
+#setup .su-field input:hover{background:#4b4b4b}
+#setup .su-field input:focus{outline:none;border:0;padding:0;box-shadow:inset 0 0 0 1px var(--su-y)}
+#setup .su-field input:disabled{background:#333;color:#8f8f8f;cursor:not-allowed}
+#setup .su-field select{height:56px;margin:0;max-width:none;padding:0 10px;border:0;background:var(--su-grey);color:#fff;font:400 15px/1 'Redaction 35',Georgia,serif}
+#setup .su-field select:focus{outline:none;box-shadow:inset 0 0 0 1px var(--su-y)}
+#setup input[type=number]{appearance:textfield;-moz-appearance:textfield}
+#setup input[type=number]::-webkit-outer-spin-button,#setup input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+#setup .su-err{color:var(--su-y);font:400 14px/1.4 'Redaction 35',Georgia,serif;margin:14px 0 0}
+#setup .su-err:empty{display:none}
+
+/* the two wide actions; the small dot is the menu's motif */
+#setup .su-actions{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:37px;max-width:816px}
+#setup .su-btn{position:relative;height:63px;padding:0 26px;border:0;background:var(--su-grey);color:#fff;font:400 18px/1 'Redaction 35',Georgia,serif;letter-spacing:1.5px;text-transform:uppercase;text-align:left;cursor:pointer;transition:background .15s,color .15s}
+#setup .su-btn::after{content:'';position:absolute;right:8px;top:8px;width:12px;height:12px;border-radius:50%;background:var(--su-bg)}
+#setup .su-start{background:var(--su-y);color:var(--su-bg);font-weight:700}
+@media(hover:hover){#setup .su-back:hover:not(:disabled){background:#4c4c4c}#setup .su-start:hover:not(:disabled){background:#ffd23a}}
+#setup .su-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#setup .su-btn:active{padding:0 26px;border:0}
+#setup .su-start:disabled{background:var(--su-grey);color:var(--su-mut);cursor:not-allowed}
+
+/* the player roster on the right, divided by a hairline like the design */
+#setup .su-right{min-width:0;border-left:1px solid var(--su-grey);padding:clamp(40px,7.8vh,80px) clamp(20px,5.6vw,80px) 48px clamp(24px,6.7vw,96px)}
+#setup .su-roster{width:100%;max-width:320px}
+#setup .su-team{display:flex;flex-direction:column;gap:12px}
+#setup .su-team+.su-team{margin-top:44px}
+#setup .su-thead{display:grid;grid-template-columns:96px minmax(0,1fr);gap:24px;align-items:center;margin-bottom:28px}
+#setup .su-teamname{display:flex;align-items:baseline;justify-content:flex-end;min-width:0}
+#setup .su-teamname input{flex:1 1 auto;width:auto;min-width:0;height:20px;padding:0 0 2px;border:0;border-bottom:1px solid transparent;background:none;color:#fff;font:400 15px/1 'Redaction 35',Georgia,serif;letter-spacing:.02em;text-align:right}
+#setup .su-teamname input:hover{background:none;border-bottom-color:#5a5a5a}
+#setup .su-teamname input:focus{outline:none;border:0;border-bottom:1px solid #fff;padding:0 0 2px}
+#setup .su-teamname input[readonly]{color:var(--su-mut);cursor:default}
+#setup .su-colon{color:#fff}
+#setup .su-th{font:400 15px/1.2 'Redaction 35',Georgia,serif;color:#fff;text-align:right;white-space:nowrap}
+#setup .su-cols{font:400 14px/1 'Redaction 35',Georgia,serif;color:#fff;text-align:center}
+#setup .su-cols-b{visibility:hidden}
+#setup .su-player{position:relative;display:grid;grid-template-columns:96px minmax(0,1fr);gap:24px;align-items:center}
+#setup .su-plab{font:400 15px/1 'Redaction 35',Georgia,serif;color:#fff;text-align:right;white-space:nowrap}
+#setup button.slot{margin:0;width:100%;height:56px;padding:0 12px;border:1px solid var(--su-grey);background:transparent;color:#fff;font:400 18px/1 'Redaction 35',Georgia,serif;letter-spacing:.09em;text-transform:uppercase;text-align:center;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+@media(hover:hover){#setup button.slot:hover:not(:disabled){background:var(--su-grey)}}
+#setup button.slot:focus,#setup button.slot:active{outline:none;background:var(--su-y);border-color:var(--su-y);color:var(--su-bg)}
+#setup button.slot:active{padding:0 12px;border-width:1px}
+#setup button.slot:disabled{background:transparent;border-color:#333;color:#8f8f8f;cursor:default}
+#setup .su-player.hasking button.slot{padding:0 45px;font-size:17.5px;letter-spacing:0}
+#setup .su-player.hasking button.slot:active{padding:0 45px;border-width:1px}
+/* the player name is edited in the hero picker; the hidden field keeps online play in sync */
+#setup .pn-in{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;margin:0}
+/* Protect the King: a crown button over the hero slot */
+#setup .ksel{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:30px;height:30px;margin:0;padding:0;border:0;background:transparent;color:var(--su-y);display:grid;place-items:center;cursor:pointer;z-index:2}
+#setup .ksel svg{width:17px;height:17px}
+@media(hover:hover){#setup .ksel:hover:not(:disabled){background:rgba(255,195,0,.16)}}
+#setup .ksel.on{background:var(--su-y);color:var(--su-bg)}
+#setup .ksel:active{padding:0;border:0}
+#setup .ksel:disabled{opacity:.35;cursor:default}
+/* online lobby: who sits in each seat (inserted by net.js after the slot button) */
+#setup .su-player>.st{grid-column:1/-1;font:400 12px/1.35 'Redaction 35',Georgia,serif;color:var(--su-mut);margin:-4px 0 2px;text-align:right}
+#setup .su-player>.st button{padding:3px 10px;border:1px solid #6a6a6a;background:transparent;color:#fff;font-size:11px;letter-spacing:.04em;margin-left:8px}
+#setup .su-player>.st .plink{color:var(--su-y)}
+
+/* hero picker: the one place a player's own name is typed */
+.pkname{display:flex;align-items:center;gap:10px;margin:10px 0 0;font-size:13px;text-transform:uppercase;letter-spacing:1px}
+.pkname input{flex:1;min-width:0;max-width:220px}
+
+@media(max-width:1100px){
+ #setup{grid-template-columns:1fr}
+ #setup .su-right{border-left:0;border-top:1px solid var(--su-grey);padding:32px clamp(20px,5.6vw,80px) 44px}
+ #setup .su-roster{max-width:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:32px;align-items:start}
+ #setup .su-team+.su-team{margin-top:0}
+ #setup .su-thead{margin-bottom:26px}
+ #setup .su-cols-b{visibility:visible}
+}
+@media(max-width:900px){
+ #setup .su-actions{max-width:none}
+}
+@media(max-width:640px){
+ #setup .su-left{padding:24px 20px 32px}
+ #setup .su-logo{width:150px}
+ #setup .su-title{font-size:clamp(44px,12.6vw,60px);white-space:normal;margin-top:14px}
+ #setup .su-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:12px;margin-top:32px}
+ #setup .su-mode{width:auto}
+ #setup .su-mlabel{font-size:12px;white-space:normal}
+ #setup .su-desc{font-size:14px;margin-top:22px}
+ #setup .su-config{display:block;margin-top:24px}
+ #setup .su-seg{display:flex;gap:8px;flex-wrap:wrap}
+ #setup .su-size{flex:1 1 64px;width:auto;min-width:64px}
+ #setup .su-fields{margin:20px 0 0;width:100%}
+ #setup .su-field{grid-template-columns:1fr 92px}
+ #setup .su-field>span{text-align:left}
+ #setup .su-actions{gap:14px;margin-top:28px}
+ #setup .su-btn{height:56px;font-size:13px;padding:0 14px;letter-spacing:.06em}
+ #setup .su-btn::after{right:6px;top:6px;width:10px;height:10px}
+ #setup .su-btn:active{padding:0 14px}
+ #setup .su-right{padding:24px 20px 36px}
+ #setup .su-roster{grid-template-columns:1fr;gap:28px}
+ #setup .su-thead,#setup .su-player{grid-template-columns:88px minmax(0,1fr);gap:12px}
+ #setup .su-thead{margin-bottom:20px}
+ #setup .su-plab{font-size:13px}
+ #setup button.slot{height:52px;font-size:16px;letter-spacing:.06em}
+}
