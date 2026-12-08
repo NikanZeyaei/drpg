@@ -127,15 +127,15 @@ button :is(.st,small,span,b,i,em){color:inherit}
 #notice{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;border:2px solid var(--ink);background:var(--paper);padding:18px 22px;text-align:center;z-index:25;cursor:pointer;animation:rise .3s ease}
 #notice[hidden]{display:none}#notice.out{animation:out .25s ease forwards}.nt{font-size:24px;text-transform:uppercase;letter-spacing:2px;margin-bottom:6px}.nt svg{width:22px;height:22px;vertical-align:-4px;margin-right:6px}
 #notice .hint{font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:1px;margin-top:10px}
-#menu{max-width:620px;margin:4vh 0 0 12px}#menu h1{font-size:clamp(48px,11vw,104px);margin:0}
-.msub{max-width:46ch;margin:12px 0 22px;color:var(--mu)}
-.mhero{display:flex;justify-content:space-between;align-items:flex-end;gap:6px;padding:16px 8px 0;margin-bottom:24px;border-bottom:2px solid var(--ink);background:repeating-linear-gradient(135deg,var(--soft) 0 1px,transparent 1px 8px)}
-.mh{display:flex;flex-direction:column;align-items:center;animation:bob 2.6s ease-in-out infinite}.mh .fig{width:54px;height:70px}.mh:nth-child(odd) .fig{transform:scaleX(-1)}.mh .tg{font-size:10px;text-transform:uppercase;letter-spacing:1px;margin:2px 0 8px}
+
+
+
+
 @keyframes bob{50%{transform:translateY(-6px)}}
-.mlist{display:flex;flex-direction:column;gap:8px}.mlist button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;padding:16px 20px;font-size:20px;letter-spacing:2px}
-.mlist button span{font-size:12px;letter-spacing:0;text-transform:none;text-align:right}.mfoot{margin-top:20px;font-size:12px;color:var(--mu);text-transform:uppercase;letter-spacing:1px}
+
+
 body.calm *{animation:none!important;transition:none!important}
-@media(max-width:640px){#menu{margin:2vh 0 0}.mlist button{font-size:16px;padding:14px}.mh .fig{width:38px;height:50px}.mh .tg{font-size:8px;letter-spacing:0}}
+@media(max-width:640px){}
 /* neater battle page: compact banner, actions right under the arena, one tab of details at a time */
 #score{margin-bottom:12px}.sd{padding:6px 14px}.sd .bg{font-size:44px}.sbar{margin:5px 0 4px}
 #arena{margin-bottom:12px}.fig{width:34px;height:42px}.sp .tg{font-size:9px}
@@ -291,3 +291,35 @@ body.calm #grain::before{animation:none}
 @media print{#grain{display:none}}
 @media(prefers-contrast:more){#grain{display:none}}
 @media(prefers-reduced-motion:reduce){#grain::before{animation:none}}
+
+/* ===== main menu: built from the Figma "Main menu" frame =====
+   yellow = active / focused / clicked, dark grey = hover, light grey boxes = reserved for images */
+#menu{--mm-bg:#1e1d1a;--mm-yellow:#ffc300;--mm-hover:#424242;--mm-slot:#d9d9d9;position:fixed;inset:0;z-index:2;display:flex;overflow:auto;padding:24px;background:var(--mm-bg);color:#fff;font-family:'Redaction 35',Georgia,serif}
+#menu[hidden]{display:none}
+html:has(#menu:not([hidden])){background:#1e1d1a}
+#menu .mm{display:grid;grid-template-columns:minmax(0,516px) 400px;column-gap:clamp(32px,8.6vw,124px);align-items:center;margin:auto}
+/* the big light-grey box is the image slot: set --menu-art:url(menu-art.jpg) on #menu (or put an <img> inside) to fill it */
+#menu .mm-art{aspect-ratio:1;width:100%;background:var(--mm-slot) var(--menu-art,none) center/cover no-repeat}
+#menu .mm-col{display:flex;flex-direction:column;width:400px;max-width:100%}
+#menu .mm-logo{margin:0 0 64px;font-size:0;line-height:0;letter-spacing:0}
+#menu .mm-logo img{display:block;width:400px;max-width:100%;height:auto}
+#menu .mm-list{display:flex;flex-direction:column;gap:8px}
+#menu .mm-item{all:unset;box-sizing:border-box;position:relative;display:block;width:100%;padding:10px 120px 10px 16px;font:400 36px/1.2 'Redaction 35',Georgia,serif;text-transform:uppercase;white-space:nowrap;color:#fff;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#menu .mm-item::after{content:"";position:absolute;top:8px;right:8px;width:12px;height:12px;border-radius:50%!important;background:var(--mm-bg)}
+@media(hover:hover){#menu .mm-item:hover{background:var(--mm-hover)}}
+#menu .mm-item:focus,#menu .mm-item:active{background:var(--mm-yellow);color:var(--mm-bg);font-weight:700}
+/* the account chip: avatar slot, name, log in/out icon */
+#menu .mm-user{align-self:flex-start;display:inline-flex;align-items:center;gap:10px;margin-top:36px;padding:16px;border:1px solid var(--mm-yellow);color:var(--mm-yellow);cursor:pointer;max-width:100%}
+#menu .mm-user button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:10px;color:inherit;cursor:pointer;min-width:0}
+#menu .mm-ava{flex:none;width:48px;height:48px;display:grid;place-items:center;overflow:hidden;background:var(--mm-slot)}
+#menu .mm-ava .fig{width:34px;height:44px}
+#menu .mm-name{font:400 24px/1.2 'Redaction 35',Georgia,serif;text-transform:uppercase;max-width:9ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu .mm-user .mm-out{padding:12px 4px 12px 24px}
+@media(hover:hover){#menu .mm-user:hover{background:var(--mm-hover)}}
+#menu .mm-user:focus-within,#menu .mm-user:active{background:var(--mm-yellow);color:var(--mm-bg)}
+/* narrower windows: the image slot steps aside and the menu column stays centred */
+@media(max-width:860px){#menu .mm{grid-template-columns:1fr;justify-items:center}#menu .mm-art{display:none}#menu .mm-col{width:min(400px,100%)}}
+@media(max-width:480px){#menu{padding:16px}#menu .mm-item{font-size:clamp(24px,8.4vw,32px);padding:8px 56px 8px 14px}#menu .mm-logo{margin-bottom:40px}#menu .mm-user{margin-top:28px;padding:12px}#menu .mm-name{font-size:20px}}
+@media(max-height:720px){#menu .mm-logo{margin-bottom:28px}#menu .mm-logo img{width:min(300px,100%)}#menu .mm-item{font-size:28px;padding:6px 16px}#menu .mm-user{margin-top:20px;padding:10px}#menu .mm-ava{width:40px;height:40px}}
+/* startup screen matches the menu it leads to */
+#boot{background:#1e1d1a;color:#fff}#boot .bmsg,#boot .bslow,#boot .bfail{color:#bdbdb5}#boot .spin{color:#ffc300}

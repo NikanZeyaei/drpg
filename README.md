@@ -59,7 +59,7 @@ Tests: `node verify/test-core.mjs`, `node verify/test-replay.mjs`, `node verify/
 
 The workflows in `.github/workflows/`:
 - `ci.yml` runs the verification tests on every push and fails if you forgot `python3 build.py`.
-- `pages.yml` publishes `app/` to GitHub Pages on every push to `main`. Set Settings > Pages > Source to "GitHub Actions", and add the repository variables `SUPABASE_URL` and `SUPABASE_ANON_KEY`. The workflow writes `config.js` from them, so the repo keeps an empty `config.js`. (Pages on a private repo needs a paid GitHub plan.)
+- `pages.yml` publishes `app/` to GitHub Pages on every push to `main`. Set Settings > Pages > Source to "GitHub Actions". Your keys reach the live site in one of two ways: commit `app/config.js` with your keys in it (they are public by design), or add the settings `SUPABASE_URL` and `SUPABASE_ANON_KEY` under Settings > Secrets and variables > Actions (as Variables or Secrets, exact names). If both settings are set they replace `config.js` on the live site; if either is missing, the committed `config.js` is published as it is. The run logs a warning when the published `config.js` has no keys. (Pages on a private repo needs a paid GitHub plan.)
 - `function.yml` (optional) redeploys `verify-match` when it changes. Needs the secret `SUPABASE_ACCESS_TOKEN` and the variable `SUPABASE_PROJECT_REF`.
 
 Never commit your Supabase *secret* key. The URL and publishable key are public by design (every visitor's browser downloads them), so they are safe in `config.js` if you would rather commit them.
@@ -78,3 +78,22 @@ All animation stops when the device asks for reduced motion.
 ## Film grain
 
 A fine black-and-white grain sits over the whole app (the `#grain` layer in `index.html`, styled at the end of `styles.css`). Players choose Off, Subtle (default) or Strong in Settings, and the choice is remembered. It never receives clicks, stands still when "Reduced motion" is on or the device asks for less motion, and is hidden when printing or when the device asks for higher contrast. To change the look, edit the opacity values or the noise settings in the `#grain::before` rule.
+
+## Online play shows the setup screen on the live site (but works on my computer)
+
+The setup screen means the `config.js` published on the website has no keys. "Play online" now says what the site loaded ("Project URL: empty, key: empty", or "config.js was not found"). Check:
+
+1. Open `https://<your-site>/config.js` in the browser. It should show your URL and publishable key. If it shows empty quotes, or a 404, the keys never reached the server.
+2. On your host, upload or commit the **edited** `config.js` (the one with your keys). Netlify and Cloudflare Pages publish exactly the folder you upload, so re-upload `app/` with your `config.js` inside.
+3. On GitHub Pages: either commit `app/config.js` with your keys, or set `SUPABASE_URL` and `SUPABASE_ANON_KEY` (see above), then push or run the "publish game" workflow again.
+4. Hard-refresh the live page (Ctrl+Shift+R). If the installed app still shows the old file, close and reopen it once.
+
+## Main menu (from the Figma design)
+
+The main menu follows the "Main menu" frame in Figma: dark background, the DRPG logo (`logo.svg`, exported from Figma), five entries, and the account chip. The colour rules from the design: **yellow** (`#ffc300`) marks an entry that is active, focused or pressed, **dark grey** (`#424242`) marks hover, and **light-grey boxes** (`#d9d9d9`) are reserved for images. The colours, sizes and spacing are CSS variables and values at the end of `styles.css` under "main menu".
+
+- **Image slot:** the big light-grey square on the left is empty on purpose. To fill it, save your image next to `index.html` (for example `menu-art.jpg`) and add `--menu-art:url(menu-art.jpg)` to the `#menu{...}` rule. It is hidden on windows narrower than 860 px.
+- **Account chip:** click the avatar or name to open the profile; the small icon logs in (guests) or logs out (signed-in players). The small avatar box shows the player's avatar sprite; replace that with your own image later if you like.
+- **Entries:** Start game, Quick game, Play online, Guide and Setting (spelled as in the design). Skill trees is no longer on the menu; it is still in the top bar of the setup screen and during a match. The first entry is highlighted on load on devices with a mouse or keyboard, and the arrow keys move between entries.
+- **Fonts:** the design uses Redaction 35 (regular and bold). Put `Redaction35-Regular.woff2/.otf` next to `index.html` as before; bold is synthesised from the regular file unless you add a real bold font.
+- The other screens keep their current look until their designs are ready.

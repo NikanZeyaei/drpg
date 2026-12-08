@@ -191,8 +191,19 @@ ${typeof verifiedBlock=='function'?verifiedBlock():''}<h3>Heroes played</h3>${hs
 <div class=btns><button onclick="exportProf()">Export</button><button onclick="importProf()">Import</button><button onclick="resetStats(this)">Reset stats</button></div>
 <div class=btns style="margin-top:20px"><button class="go" onclick="showMenu()">Back to menu</button></div>`}
 function showSetup(){$('#menu').hidden=true;$('#setup').hidden=false;scrollTo(0,0)}
-function showMenu(){$('#profile').hidden=true;$('#setup').hidden=true;$('#menu').hidden=false;menuHeroes();scrollTo(0,0)}
-function menuHeroes(){const p=[...HN].sort(()=>Math.random()-.5).slice(0,6);$('#mheroes').innerHTML=p.map((k,i)=>`<div class=mh style="animation-delay:${i*.25}s">${fig(k)}<div class=tg>${k}</div></div>`).join('');$('#mfoot').textContent=`Playing as ${PROF.name||'Player'} · local hot-seat game · ${HN.length} heroes`}
+function showMenu(){$('#profile').hidden=true;$('#setup').hidden=true;$('#menu').hidden=false;menuUser();menuFocus();scrollTo(0,0)}
+/* the account chip on the main menu: avatar, name, and a log in / log out icon */
+function menuUser(){const nm=$('#mmName'),av=$('#mmAva'),out=$('#mmOut');if(!nm)return;const signed=typeof AU!=='undefined'&&!!AU.user;
+ nm.textContent=PROF.name||'Guest';av.innerHTML=fig(H[PROF.avatar]?PROF.avatar:HN[0]);
+ out.title=out.ariaLabel=signed?'Log out':'Log in';$('#mmChip').ariaLabel='Open your profile ('+(PROF.name||'Guest')+')'}
+function menuAccount(){if(typeof AU!=='undefined'&&AU.user){auOut(true).then(menuUser,menuUser)}else if(typeof mpOpen==='function'){AU.mode='in';mpOpen()}}
+/* the first entry is focused when the menu shows (mouse and keyboard devices), arrow keys move through the entries */
+function menuFocus(){if(!matchMedia('(hover:hover)').matches)return;const b=document.querySelector('#menu .mm-item');if(b)b.focus({preventScroll:true})}
+document.addEventListener('click',e=>{const u=e.target.closest&&e.target.closest('#mmUser');if(u&&!e.target.closest('#mmOut'))showProfile()});
+document.addEventListener('keydown',e=>{if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;const m=$('#menu');if(!m||m.hidden)return;
+ if(['guide','tree','picker','mpjoin','mpprof'].some(id=>{const x=document.getElementById(id);return x&&!x.hidden}))return;
+ const items=[...m.querySelectorAll('.mm-item')],i=items.indexOf(document.activeElement);if(i<0&&document.activeElement!==document.body)return;
+ e.preventDefault();items[(i<0?(e.key==='ArrowDown'?0:items.length-1):(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length)].focus()});
 function quick(){S.size=3;S.mode='elim';for(const t of 'AB')S.picks[t]=[...HN].sort(()=>Math.random()-.5).slice(0,3);buildSetup();$('#menu').hidden=true;start()}
 function toggleCalm(){const c=document.body.classList.toggle('calm');try{localStorage.setItem('calm',c?'1':'0')}catch(e){}$('#calmBtn').textContent='Reduced motion: '+(c?'on':'off')}
 const Grain={get(){try{return localStorage.getItem('grain')||'low'}catch(e){return 'low'}},set(v){try{localStorage.setItem('grain',v)}catch(e){}document.documentElement.dataset.grain=v;if(!$('#guide').hidden)openSettings()}};
@@ -319,7 +330,7 @@ function tagFa(root){const f=i=>{i.setAttribute('dir','auto');i.classList.toggle
  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode())if(AR.test(n.nodeValue)&&n.parentElement)n.parentElement.classList.add('fa')}
 new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType==1)tagFa(n);else if(n.nodeType==3&&AR.test(n.nodeValue)&&n.parentElement)n.parentElement.classList.add('fa')}))).observe(document.body,{childList:true,subtree:true});
 document.addEventListener('input',e=>{const t=e.target;if(t.matches&&t.matches('input,textarea'))t.classList.toggle('fa',AR.test(t.value))});
-buildSetup();menuHeroes();tagFa(document.body);
+buildSetup();menuUser();menuFocus();tagFa(document.body);
 /* the startup screen goes away once the menu is built and fonts have had a moment to arrive */
 Promise.race([document.fonts?document.fonts.ready:0,new Promise(r=>setTimeout(r,1200))]).then(()=>Load.ready());
 

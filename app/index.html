@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Scheherazade+New:wght@400;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Scheherazade+New:wght@400;700&display=swap"></noscript>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#111111">
+<meta name="theme-color" content="#1e1d1a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -16,18 +16,25 @@
 <div id="boot" role="status" aria-live="polite"><div><span class="spin lg"></span><h1>DRPG</h1><div class="bmsg">Loading…</div><div class="bslow">Still loading. Check your connection.</div><div class="bfail">Something went wrong while loading the game.<br><br><button onclick="location.reload()">Reload</button></div></div></div>
 <div id="loading" hidden role="status" aria-live="polite"><div class="lbox"><span class="spin lg"></span><div class="lmsg"></div><div class="lsub"></div><div class="lsk"></div></div></div>
 <noscript><p style="padding:20px">DRPG needs JavaScript to run.</p></noscript>
-<div id="menu"><h1>DRPG</h1>
-<p class=msub>Turn-based team battles. Roll the dice, spend your mana and outlast the other party.</p>
-<div class=mhero id="mheroes"></div>
-<nav class=mlist>
-<button class="go" onclick="showSetup()">Start game<span>Pick teams, heroes and a mode</span></button>
-<button onclick="quick()">Quick match<span>Random 3v3, starts right away</span></button>
-<button onclick="showProfile()">Profile<span>Your name, stats and match history</span></button>
-<button onclick="openTree(HN[0])">Skill trees<span>Browse every hero and upgrade</span></button>
-<button onclick="openGuide()">Player guide<span>Rules, dice and status effects</span></button>
-<button onclick="openSettings()">Settings<span>Sound and motion</span></button>
-<button onclick="mpOpen()">Play online<span>Host or join a room with a code</span></button>
-</nav><div class=mfoot id="mfoot"></div></div>
+<div id="menu">
+<main class="mm">
+<div class="mm-art" id="menuArt" data-slot="menu-art" aria-hidden="true"></div>
+<div class="mm-col">
+<h1 class="mm-logo"><img src="logo.svg" alt="DRPG" width="400" height="84"></h1>
+<nav class="mm-list" aria-label="Main menu">
+<button class="mm-item" onclick="showSetup()">Start game</button>
+<button class="mm-item" onclick="quick()">Quick game</button>
+<button class="mm-item" onclick="mpOpen()">Play online</button>
+<button class="mm-item" onclick="openGuide()">Guide</button>
+<button class="mm-item" onclick="openSettings()">Setting</button>
+</nav>
+<div class="mm-user" id="mmUser">
+<button class="mm-chip" id="mmChip" aria-label="Open your profile"><span class="mm-ava" id="mmAva"></span><span class="mm-name" id="mmName">Player</span></button>
+<button class="mm-out" id="mmOut" onclick="menuAccount()" aria-label="Log in" title="Log in"><svg width="17" height="19" viewBox="0 0 17 19" fill="none" aria-hidden="true"><path d="M5.12482 0.624817H0.624817V17.8748H5.12482" stroke="currentColor" stroke-width="1.24969" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.87482 9.24982H15.9998" stroke="currentColor" stroke-width="1.24969" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.4998 4.74982L15.9998 9.24982L11.4998 13.7498" stroke="currentColor" stroke-width="1.24969" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+</div>
+</div>
+</main>
+</div>
 <div id="profile" hidden></div>
 <div id="setup" hidden><h1>DRPG</h1><div id="mpbar" class="card" hidden style="margin-bottom:14px"></div>
 <div class="row"><span id="sizeLbl">Team size</span> <span class="seg" id="sizeSeg"></span></div>
