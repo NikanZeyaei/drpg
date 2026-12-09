@@ -6,7 +6,7 @@
    Requires supabase/upgrade-v4.sql (or a fresh schema.sql). */
 (function () {
   'use strict';
-  const FR = { uid: null, handle: null, needHandle: false, list: [], invites: [], ch: null, err: '', msg: '', toast: null, shown: new Set(), timer: 0, loading: false, queued: 0, draft: '' };
+  const FR = { uid: null, handle: null, needHandle: false, list: [], invites: [], ch: null, err: '', msg: '', toast: null, shown: new Set(), timer: 0, loading: false, queued: 0, draft: '', addDraft: '', adding: false };
   const nameOk = h => /^[A-Za-z0-9_]{2,16}$/.test(h || '');
   const now = () => Date.now();
 
@@ -141,7 +141,7 @@
     if (FR.needHandle) {
       b.innerHTML = '<p>Pick a username so friends can add you. It is shown to them; 2&ndash;16 letters, numbers or underscores.</p>' +
         '<div class="fr-add"><input id="frHandle" maxlength="16" value="' + esc(FR.draft || auName() || '') + '" placeholder="username" onkeydown="if(event.key===\'Enter\')frSaveHandle()"><button class="go" onclick="frSaveHandle()">Save username</button></div>' +
-        (FR.msg ? '<p class="fr-msg">' + esc(FR.msg) + '</p>' : '');
+        (FR.msg ? '<p class="fr-msg" role="status">' + esc(FR.msg) + '</p>' : '');
       return;
     }
     const room = MP.on && !MP.started ? MP.code : '';
@@ -150,8 +150,9 @@
     const out = FR.list.filter(x => x.status === 'pending' && !x.incoming);
     const friends = FR.list.filter(x => x.status === 'accepted');
     let h = '<p class="fr-note">You are <b>@' + esc(FR.handle) + '</b>.</p>' +
-      '<div class="fr-add"><input id="frName" maxlength="16" placeholder="Add by username" onkeydown="if(event.key===\'Enter\')frAdd()"><button class="go" onclick="frAdd()">Add friend</button></div>' +
-      (FR.msg ? '<p class="fr-msg">' + esc(FR.msg) + '</p>' : '');
+      '<div class="fr-add"><input id="frName" maxlength="17" placeholder="Add by @username" value="' + esc(FR.addDraft || '') + '" onkeydown="if(event.key===\'Enter\')frAdd()"><button id="frAddBtn" class="go" onclick="frAdd()"' + (FR.adding ? ' disabled' : '') + '>' + (FR.adding ? 'Sending…' : 'Add friend') + '</button></div>' +
+      '<p class="fr-note">Use the @username shown under your friend’s Friends heading; with or without the @ is fine.</p>' +
+      (FR.msg ? '<p class="fr-msg" role="status">' + esc(FR.msg) + '</p>' : '');
     if (inv.length) {
       h += '<h3>Invites</h3>';
       for (const i of inv) {
@@ -174,22 +175,34 @@
   }
 
   async function frAdd() {
+    if (FR.adding) return;
     const el = document.getElementById('frName');
-    const name = (el && el.value || '').trim();
-    if (!nameOk(name)) return frSay('Enter a username (2-16 letters, numbers or underscores).');
+    const raw = (el && el.value || '').trim();
+    const name = raw.replace(/^@+/, '').trim();
+    FR.addDraft = raw;
+    if (!name) return frSay('Enter your friend’s username (the @name on their Friends screen).');
+    if (!nameOk(name)) return frSay('Username: 2-16 letters, numbers or underscores (the @ is optional).');
+    FR.adding = true;
+    frSay('Sending request to @' + name + '…');
     try {
       const d = await sbClient();
       const r = await d.rpc('drpg_friend_request', { p_handle: name });
       if (r.error) throw r.error;
       const map = {
-        sent: 'Request sent to ' + name + '.', not_found: 'No player with that username.',
+        sent: 'Request sent to @' + name + '.', not_found: 'No player with @' + name + ' — check the exact username on their Friends screen.',
         self: 'That is you.', friends: 'You are already friends.',
         pending: 'You already sent that request.', incoming: 'They already sent you a request — accept it below.'
       };
+      if (r.data === 'sent') FR.addDraft = '';
       frSay(map[r.data] || 'Could not send the request.');
-      if (r.data === 'sent' && el) el.value = '';
       frRefresh(true);
-    } catch (e) { frSay(frErr(e)); }
+    } catch (e) {
+      console.error('friend request failed', e);
+      frSay(frErr(e));
+    } finally {
+      FR.adding = false;
+      if (!document.getElementById('friends').hidden) frRender();
+    }
   }
 
   async function frAnswer(uid, ok) {
