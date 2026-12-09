@@ -464,3 +464,27 @@ html:has(#setup:not([hidden])){background:#1e1d1a}
  #setup .su-plab{font-size:13px}
  #setup button.slot{height:52px;font-size:16px;letter-spacing:.06em}
 }
+
+
+/* ===== friends and room invites ===== */
+#friends{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;padding:12px;z-index:9}
+.fr{width:min(560px,94vw);max-height:86vh;overflow:auto}
+.fr h3{margin:18px 0 6px;font-size:15px;letter-spacing:1px;text-transform:uppercase}
+.fr-add{display:flex;gap:8px;align-items:center;margin:12px 0 6px}
+.fr-add input{flex:1;min-width:0}
+.fr-note{font-size:13px;color:var(--mu);margin:6px 0}
+.fr-msg{font-size:13px;color:var(--b);margin:6px 0}
+.fr-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--soft)}
+.fr-who{min-width:0}
+.fr-who b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fr-act{display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.fr-act button{padding:5px 10px;font-size:12px;letter-spacing:.5px}
+.fr-invite{background:var(--sunk);padding:10px 12px;margin:8px 0}
+#invite{position:fixed;right:18px;bottom:18px;z-index:30;width:min(360px,calc(100vw - 24px));background:var(--paper);border:2px solid var(--ink);padding:14px 16px;box-shadow:4px 4px 0 var(--ink)}
+#invite[hidden]{display:none}
+#invite b{font-size:17px}
+#invite .iv>div{margin-top:4px;font-size:14px}
+#invite .btns{margin-top:10px;display:flex;gap:8px}
+#invite .btns button{padding:6px 12px}
+#mpbar .fr-lobby{margin-left:10px;padding:3px 10px;border:0;background:#ffc300;color:#1e1d1a;font-size:11px;letter-spacing:.5px;cursor:pointer}
+@media(max-width:520px){#invite{right:12px;left:12px;bottom:12px;width:auto}.fr-act button{padding:5px 8px}}

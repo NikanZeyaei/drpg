@@ -41,7 +41,7 @@ const mpTr=()=>window.MP_TRANSPORT||(SUPABASE_CONFIG.url&&SUPABASE_CONFIG.anonKe
 const mpCode=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';for(let i=0;i<5;i++)c+=a[Math.floor(Math.random()*a.length)];return c};
 const opp=()=>MP.team=='A'?'B':'A';
 const SEATPREF=['B0','A1','B1','A2','B2','A3','B3','A4','B4'];
-const SETUP_SQL=`-- DRPG database, complete setup for a NEW project. (Upgrading an existing one? Run upgrade-v3.sql instead.)
+const SETUP_SQL=`-- DRPG database, complete setup for a NEW project. (Upgrading an existing one? Run upgrade-v3.sql, then upgrade-v4.sql.)
 
 -- rooms: one row per room, created by whoever hosts it (the owner is recorded by the database, not by the client)
 create table drpg_rooms (
@@ -174,11 +174,206 @@ end $$;
 revoke all on function drpg_apply_match from public, anon, authenticated;
 grant execute on function drpg_apply_match to service_role;
 
+-- DRPG upgrade v4: friends, unique usernames and room invites.
+-- Run this once in the Supabase SQL Editor on a project that already has online play
+-- (schema.sql for a new project already includes everything below).
+-- Safe to run more than once: tables and indexes use IF NOT EXISTS, policies and
+-- functions are recreated, and nothing here deletes game data.
+
+-- one unique, case-insensitive username per account. Only the functions below read it.
+create table if not exists drpg_handles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  handle text not null,
+  created_at timestamptz default now());
+create unique index if not exists drpg_handles_handle_key on drpg_handles (lower(handle));
+-- claim the usernames that existing accounts already use (earliest account wins a duplicate).
+-- Accounts with no/invalid/duplicate username pick one the first time they open Friends.
+insert into drpg_handles(user_id, handle)
+select id, uname from (
+  select id, raw_user_meta_data->>'username' as uname,
+         row_number() over (partition by lower(raw_user_meta_data->>'username') order by created_at) rn
+  from auth.users
+  where raw_user_meta_data->>'username' ~ '^[A-Za-z0-9_]{2,16}$'
+) s
+where rn = 1
+on conflict do nothing;
+
+
+-- a friend request. One row per pair; "accepted" means friends in both directions.
+-- Declining deletes the row, so a later request can be sent again.
+create table if not exists drpg_friends (
+  requester uuid not null references auth.users(id) on delete cascade,
+  addressee uuid not null references auth.users(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending', 'accepted')),
+  created_at timestamptz default now(),
+  primary key (requester, addressee),
+  check (requester <> addressee));
+create index if not exists drpg_friends_addressee on drpg_friends (addressee, status);
+create index if not exists drpg_friends_requester on drpg_friends (requester, status);
+
+-- an invitation to a room. It lives for 10 minutes; the recipient sees it live
+-- and, if they were offline, when they next open the app before it expires.
+create table if not exists drpg_invites (
+  id bigint generated always as identity primary key,
+  from_uid uuid not null references auth.users(id) on delete cascade,
+  to_uid uuid not null references auth.users(id) on delete cascade,
+  code text not null check (code ~ '^[A-Z2-9]{5}$'),
+  from_handle text not null default 'Player',
+  created_at timestamptz default now(),
+  expires_at timestamptz not null default (now() + interval '10 minutes'),
+  check (from_uid <> to_uid));
+create index if not exists drpg_invites_to on drpg_invites (to_uid, expires_at);
+
+alter table drpg_handles enable row level security;
+alter table drpg_friends enable row level security;
+alter table drpg_invites enable row level security;
+
+drop policy if exists "friends read" on drpg_friends;
+drop policy if exists "invites read" on drpg_invites;
+drop policy if exists "invites delete" on drpg_invites;
+create policy "friends read" on drpg_friends for select to authenticated
+  using (auth.uid() in (requester, addressee));
+create policy "invites read" on drpg_invites for select to authenticated
+  using (auth.uid() = to_uid or auth.uid() = from_uid);
+create policy "invites delete" on drpg_invites for delete to authenticated
+  using (auth.uid() = to_uid);
+
+revoke all on drpg_handles, drpg_friends, drpg_invites from anon, authenticated;
+grant select on drpg_friends to authenticated;
+grant select, delete on drpg_invites to authenticated;
+
+do $$ begin alter publication supabase_realtime add table drpg_friends; exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table drpg_invites; exception when duplicate_object then null; end $$;
+
+-- is a username free? used by the sign-up form before creating the account.
+create or replace function drpg_handle_free(p_handle text) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select btrim(coalesce(p_handle,'')) ~ '^[A-Za-z0-9_]{2,16}$'
+     and not exists (select 1 from drpg_handles where lower(handle) = lower(btrim(coalesce(p_handle,''))))
+$$;
+
+-- claim a username for the signed-in account. Returns the account's username
+-- (possibly one claimed earlier), or null when the requested one is taken/invalid.
+create or replace function drpg_claim_handle(p_handle text) returns text
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); h text := btrim(coalesce(p_handle,'')); cur text;
+begin
+  if me is null then return null; end if;
+  select handle into cur from drpg_handles where user_id = me;
+  if found then return cur; end if;
+  if h !~ '^[A-Za-z0-9_]{2,16}$' then return null; end if;
+  insert into drpg_handles(user_id, handle) values (me, h) on conflict do nothing;
+  select handle into cur from drpg_handles where user_id = me;
+  return cur;
+end $$;
+
+-- send a friend request by username. Status: sent | not_found | self | friends | pending | incoming
+create or replace function drpg_friend_request(p_handle text) returns text
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); target uuid; st text;
+begin
+  if me is null then return 'auth'; end if;
+  select user_id into target from drpg_handles where lower(handle) = lower(btrim(coalesce(p_handle,'')));
+  if not found then return 'not_found'; end if;
+  if target = me then return 'self'; end if;
+  select status into st from drpg_friends
+    where (requester = me and addressee = target) or (requester = target and addressee = me);
+  if found then
+    if st = 'accepted' then return 'friends'; end if;
+    if exists (select 1 from drpg_friends where requester = me and addressee = target) then return 'pending'; end if;
+    return 'incoming';
+  end if;
+  insert into drpg_friends(requester, addressee) values (me, target);
+  return 'sent';
+end $$;
+
+-- accept or decline a request that was sent to me.
+create or replace function drpg_friend_answer(p_uid uuid, p_accept boolean) returns boolean
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); n int;
+begin
+  if me is null then return false; end if;
+  if p_accept then
+    update drpg_friends set status = 'accepted'
+      where requester = p_uid and addressee = me and status = 'pending';
+  else
+    delete from drpg_friends
+      where requester = p_uid and addressee = me and status = 'pending';
+  end if;
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+
+-- remove a friend, cancel a request I sent, or decline one sent to me.
+create or replace function drpg_friend_remove(p_uid uuid) returns boolean
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); n int;
+begin
+  if me is null then return false; end if;
+  delete from drpg_friends
+    where (requester = me and addressee = p_uid) or (requester = p_uid and addressee = me);
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+
+-- the signed-in player's friends and pending requests, with usernames.
+create or replace function drpg_friends_list()
+  returns table(uid uuid, handle text, status text, incoming boolean, created_at timestamptz)
+  language sql stable security definer set search_path = public as $$
+  select case when f.requester = auth.uid() then f.addressee else f.requester end,
+         h.handle, f.status,
+         (f.addressee = auth.uid() and f.status = 'pending'),
+         f.created_at
+  from drpg_friends f
+  join drpg_handles h on h.user_id = case when f.requester = auth.uid() then f.addressee else f.requester end
+  where auth.uid() in (f.requester, f.addressee)
+  order by case when f.addressee = auth.uid() and f.status = 'pending' then 0
+                when f.status = 'accepted' then 1 else 2 end,
+           lower(h.handle)
+$$;
+
+-- the signed-in player's pending room invites, measured on the database clock.
+create or replace function drpg_my_invites()
+  returns table(id bigint, code text, from_handle text, created_at timestamptz, expires_at timestamptz)
+  language sql stable security definer set search_path = public as $$
+  select id, code, from_handle, created_at, expires_at
+  from drpg_invites
+  where to_uid = auth.uid() and expires_at > now()
+  order by created_at desc
+$$;
+
+-- invite a friend to the room I am sitting in. Status: sent | auth | self | not_friends | bad_code | no_room | not_in_room
+create or replace function drpg_invite_friend(p_uid uuid, p_code text) returns text
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); c text := upper(btrim(coalesce(p_code,''))); h text;
+begin
+  if me is null then return 'auth'; end if;
+  if p_uid = me then return 'self'; end if;
+  if not exists (select 1 from drpg_friends where status = 'accepted'
+                  and ((requester = me and addressee = p_uid) or (requester = p_uid and addressee = me))) then
+    return 'not_friends';
+  end if;
+  if c !~ '^[A-Z2-9]{5}$' then return 'bad_code'; end if;
+  if not exists (select 1 from drpg_rooms where code = c) then return 'no_room'; end if;
+  if not exists (select 1 from drpg_seats where code = c and uid = me) then return 'not_in_room'; end if;
+  select handle into h from drpg_handles where user_id = me;
+  delete from drpg_invites where from_uid = me and to_uid = p_uid;
+  insert into drpg_invites(from_uid, to_uid, code, from_handle)
+    values (me, p_uid, c, coalesce(h, 'Player'));
+  return 'sent';
+end $$;
+
+grant usage on schema public to anon;
+grant execute on function drpg_handle_free(text) to anon, authenticated;
+grant execute on function drpg_claim_handle(text), drpg_friend_request(text), drpg_friend_answer(uuid, boolean),
+  drpg_friend_remove(uuid), drpg_friends_list(), drpg_my_invites(), drpg_invite_friend(uuid, text) to authenticated;
+
 -- housekeeping: removes rooms, seats and messages older than a day (verified matches and stats are kept)
 create function drpg_cleanup() returns void
   language sql security definer set search_path = public as $$
   delete from drpg_log where code in (select code from drpg_rooms where created_at < now() - interval '1 day') or created_at < now() - interval '2 days';
   delete from drpg_seats where code in (select code from drpg_rooms where created_at < now() - interval '1 day') or updated_at < now() - interval '1 day';
+  delete from drpg_invites where expires_at < now() - interval '1 day';
   delete from drpg_rooms where created_at < now() - interval '1 day';
 $$;
 revoke all on function drpg_cleanup from public, anon, authenticated;`;
@@ -193,15 +388,16 @@ async function mpOpen(){const b=$('#mpBody');MP.tr=mpTr();$('#mpjoin').hidden=fa
  if(!MP.tr){b.innerHTML=`<div class=card style="margin-bottom:14px"><b>What this site loaded from config.js</b><br>${SUPABASE_CONFIG.missing?'config.js was not found on this site (it did not get published).':`Project URL: <b>${SUPABASE_CONFIG.url?'set':'empty'}</b> &middot; key: <b>${SUPABASE_CONFIG.anonKey?'set':'empty'}</b>`}<br><span class=st>If online play works on your own computer, then the config.js published on this website is missing your keys. Publish your edited config.js (see README, "Online play shows the setup screen").</span></div><p>Online play needs a free Supabase project. One-time setup:</p><p>1. Create a project at <b>supabase.com</b>.<br>2. Open the <b>SQL Editor</b>, paste this and run it:</p><pre>${SETUP_SQL}</pre><p>3. Project Settings → API Keys: copy the <b>Project URL</b> and the <b>publishable</b> key (never the secret key) into <code>SUPABASE_CONFIG</code> in <code>config.js</code> (next to index.html).<br>4. Recommended: deploy the <code>verify-match</code> function so stats are checked by the server (see README.md). 5. Optional: under Authentication → Providers → Email, turn off <b>Confirm email</b> so new accounts can play immediately.</p>`;return}
  try{await auInit()}catch(e){b.innerHTML=`<p style="color:var(--b)">Connection failed: ${esc(e.message)}</p>`;return}
  if(needLogin())return auForm();
- b.innerHTML=mpRejoinCard()+`${window.MP_TRANSPORT?'':`<div class=card style="margin-bottom:14px">Signed in as <b>${esc(auName())}</b> <span class=st>${esc(AU.user.email||'')}</span> <button onclick="auOut()" style="margin-left:8px;padding:4px 12px">Log out</button></div>`}<p>One player creates a room and shares the code; the other joins with it. You play on separate devices, each controlling one team.</p><div class=btns><button class="go" onclick="mpCreate()">Create room</button></div><div class=btns style="margin-top:14px"><input id="mpc" maxlength=5 placeholder="ROOM CODE" style="width:150px;text-transform:uppercase;letter-spacing:4px"><button onclick="mpJoin()">Join room</button></div><p id="mpErr" style="color:var(--b);margin-top:10px"></p>`}
+ b.innerHTML=mpRejoinCard()+`${window.MP_TRANSPORT?'':`<div class=card style="margin-bottom:14px">Signed in as <b>${esc(auName())}</b> <span class=st>${esc(AU.user.email||'')}</span> <button onclick="frOpen()" style="margin-left:8px;padding:4px 12px">Friends</button> <button onclick="auOut()" style="margin-left:8px;padding:4px 12px">Log out</button></div>`}<p>One player creates a room and shares the code; the other joins with it. You play on separate devices, each controlling one team.</p><div class=btns><button class="go" onclick="mpCreate()">Create room</button></div><div class=btns style="margin-top:14px"><input id="mpc" maxlength=5 placeholder="ROOM CODE" style="width:150px;text-transform:uppercase;letter-spacing:4px"><button onclick="mpJoin()">Join room</button></div><p id="mpErr" style="color:var(--b);margin-top:10px"></p>`}
 function auForm(){const up=AU.mode=='up';$('#mpBody').innerHTML=`<p>Log in or create an account to play online.</p><div class="seg" style="margin-bottom:12px"><button class="${up?'':'on'}" onclick="AU.mode='in';auForm()">Log in</button><button class="${up?'on':''}" onclick="AU.mode='up';auForm()">Register</button></div>
  <input id="auEmail" type="email" autocomplete="email" placeholder="Email" style="width:100%;margin-bottom:8px">
  ${up?'<input id="auUser" maxlength=16 autocomplete="username" placeholder="Username (shown to your opponent)" style="width:100%;margin-bottom:8px">':''}
  <input id="auPass" type="password" autocomplete="${up?'new':'current'}-password" placeholder="Password${up?' (6+ characters)':''}" style="width:100%;margin-bottom:12px" onkeydown="if(event.key=='Enter')auSubmit()">
  <div class=btns><button class="go" onclick="auSubmit()">${up?'Create account':'Log in'}</button></div><p id="mpErr" style="color:var(--b);margin-top:10px"></p>`}
 async function auSubmit0(){const em=($('#auEmail').value||'').trim(),pw=$('#auPass').value||'',up=AU.mode=='up',un=up?($('#auUser').value||'').trim():'';
- if(!em||!pw)return mpErr('Enter your email and password');if(up&&un.length<2)return mpErr('Pick a username (2-16 characters)');if(up&&pw.length<6)return mpErr('Password needs at least 6 characters');
+ if(!em||!pw)return mpErr('Enter your email and password');if(up&&un.length<2)return mpErr('Pick a username (2-16 characters)');if(up&&!/^[A-Za-z0-9_]{2,16}$/.test(un))return mpErr('Username: 2-16 letters, numbers or underscores');if(up&&pw.length<6)return mpErr('Password needs at least 6 characters');
  try{mpErr(up?'Creating account…':'Logging in…');const d=await sbClient();
+  if(up){const f=await d.rpc('drpg_handle_free',{p_handle:un});if(!f.error&&f.data===false)return mpErr('That username is taken')}
   if(up){const{data,error}=await d.auth.signUp({email:em,password:pw,options:{data:{username:un}}});if(error)return mpErr(error.message);
    if(!data.session){AU.mode='in';auForm();return mpErr('Account created. Check your email to confirm it, then log in.')}AU.user=data.session.user}
   else{const{data,error}=await d.auth.signInWithPassword({email:em,password:pw});if(error)return mpErr(error.message);AU.user=data.session.user}
@@ -267,7 +463,7 @@ async function mpFlush(){if(MP.flushing)return;MP.flushing=true;
 /* ---- rooms ---- */
 async function mpCreate0(){if(needLogin())return mpOpen();try{mpErr('Creating…');let code,tries=0;do{code=mpCode();if(++tries>6)return mpErr('Could not find a free room code, try again')}while(await MP.tr.exists(code));
  if(!await MP.tr.claim(code,'A0',MP.id))return mpErr('Room code was just taken, try again');await mpEnter(code,'A0')}catch(e){mpErr('Connection failed: '+e.message)}}
-async function mpJoin0(){if(needLogin())return mpOpen();const code=($('#mpc').value||'').trim().toUpperCase();if(code.length!=5)return mpErr('Enter the 5-letter room code');
+async function mpJoin0(codeArg){if(needLogin())return mpOpen();const code=(codeArg||($('#mpc').value||'')).trim().toUpperCase();if(code.length!=5)return mpErr('Enter the 5-letter room code');
  try{mpErr('Joining…');if(!await MP.tr.exists(code))return mpErr('Room not found');let seat=null;for(const r of SEATPREF)if(await MP.tr.claim(code,r,MP.id)){seat=r;break}
   if(!seat)return mpErr('That room is full');await mpEnter(code,seat)}catch(e){mpErr('Connection failed: '+e.message)}}
 async function mpRejoin0(){const sv=mpSaved();if(!sv)return;if(needLogin())return mpOpen();const old=MP.id;
@@ -279,6 +475,7 @@ const _btn=sel=>document.querySelector('#mpBody '+sel);
 async function auSubmit(){const b=_btn('.btns button.go'),up=AU.mode=='up';Load.busy(b,true,up?'Creating account…':'Logging in…');try{await auSubmit0()}finally{Load.busy(b,false)}}
 async function mpCreate(){const b=_btn('[onclick="mpCreate()"]');Load.busy(b,true,'Creating room…');try{await Load.run('Opening your room…',{sub:'Connecting to the server'},mpCreate0)}finally{Load.busy(b,false)}}
 async function mpJoin(){const b=_btn('[onclick="mpJoin()"]');Load.busy(b,true,'Joining…');try{await Load.run('Joining the room…',{sub:'Connecting to the server'},mpJoin0)}finally{Load.busy(b,false)}}
+async function mpJoinCode(code){if(needLogin())return mpOpen();try{if(MP.on)mpClose();await mpOpen();await Load.run('Joining the room…',{sub:'Connecting to the server'},()=>mpJoin0(code))}catch(e){mpErr('Connection failed: '+e.message)}}
 async function mpRejoin(){const b=_btn('[onclick="mpRejoin()"]');Load.busy(b,true,'Rejoining…');try{await Load.run('Rejoining your match…',{sub:'Connecting to the server'},mpRejoin0)}finally{Load.busy(b,false)}}
 function mpForget(){mpUnsave();mpOpen()}
 function mpProf(){const s=PROF.stats,hs=Object.entries(PROF.heroes).sort((a,b)=>b[1].played-a[1].played);return{avatar:PROF.avatar,tagline:PROF.tagline||'',played:s.played,wins:s.wins,kills:s.kills,deaths:s.deaths,assists:s.assists,mvps:s.mvps,op:PROF.online.played,ow:PROF.online.wins,fav:hs[0]?hs[0][0]:''}}
@@ -353,7 +550,7 @@ function mpTick(){const e=$('#mptm');if(!e||!MP.started||!G||!G.cur||G.busy||win
 setInterval(mpTick,500);
 function mpBars(){const b=$('#mpbar');if(!MP.on){b.hidden=true;$('#mpgbar').hidden=true;return}
  const can=mpCan(),roster=t=>Object.keys(MP.seats).filter(r=>r[0]==t).sort().map(r=>plink(MP.seats[r])+(MP.seats[r]===MP.hostId?' (host)':'')+(MP.rd[MP.seats[r]]?' ✓':'')).join(', ')||'-';
- b.hidden=false;b.innerHTML=`${netHtml()} Room <b>${MP.code}</b> · you are <b>Team ${MP.team}</b>, seat ${+MP.seat[1]+1}${MP.host?' (host)':''} · ${can.count} player${can.count==1?'':'s'} · v${esc(MYV().app)}<br><span class=st>Team A: ${roster('A')} · Team B: ${roster('B')}</span>${MP.host?`<br><span class=st>${!can.hasB?'Waiting for a player on Team B':can.wait.length?'Waiting on: '+esc(can.wait.join(', ')):'Everyone is ready'}</span>`:''}`;
+ b.hidden=false;b.innerHTML=`${netHtml()} Room <b>${MP.code}</b> · you are <b>Team ${MP.team}</b>, seat ${+MP.seat[1]+1}${MP.host?' (host)':''} · ${can.count} player${can.count==1?'':'s'} · v${esc(MYV().app)}<br><span class=st>Team A: ${roster('A')} · Team B: ${roster('B')}</span>${MP.host?`<br><span class=st>${!can.hasB?'Waiting for a player on Team B':can.wait.length?'Waiting on: '+esc(can.wait.join(', ')):'Everyone is ready'}</span>`:''}${MP.on&&!MP.started?' <button class="fr-lobby" onclick="frOpen()">Invite friends</button>':''}`;
  const g=$('#goBtn');if(g){g.onclick=mpGo;g.textContent=MP.host?'Start match':(MP.rd[MP.id]?'Not ready':'Ready');g.disabled=MP.host?!can.ok:false}
  if(MP.started&&G){const gb=$('#mpgbar'),cu=G.cur,c=cu&&ctlU(cu),mine=c===MP.id,off=c&&!mpLive(c),take=off&&cu&&!MP.ff&&(cu.team===MP.team||MP.host);gb.hidden=false;
   const who=['A','B'].map(t=>'Team '+t+': '+mpPlayers(t).map(x=>`<a class=plink onclick="mpProfile('${x}')">${(mpLive(x)||x===MP.id)?'●':'○'} ${esc(nmOf(x))}</a>`).join(', ')).join(' · ');

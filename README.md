@@ -10,6 +10,7 @@ A turn-based dice RPG for 2 to 10 players, as an installable web app (PWA). Loca
 | `app/config.js` | Your Supabase URL and key. Yours alone: updates never overwrite it. |
 | `supabase/schema.sql` | Complete database setup for a new project. |
 | `supabase/upgrade-v3.sql` | Upgrade for a project built with the earlier versions of the game. |
+| `supabase/upgrade-v4.sql` | Adds friends, unique usernames and room invites. |
 | `supabase/functions/verify-match/` | The function that checks finished matches and records stats. |
 | `supabase/cleanup-schedule.sql` | Optional hourly cleanup of old rooms. |
 | `verify/` | Tests for the verification logic (`node verify/test-core.mjs` and the others). |
@@ -17,7 +18,7 @@ A turn-based dice RPG for 2 to 10 players, as an installable web app (PWA). Loca
 
 ## Setting it up (in this order)
 
-1. **Database.** In the Supabase SQL Editor run `supabase/schema.sql` (new project) or `supabase/upgrade-v3.sql` (you already used an earlier version). The upgrade replaces the seat table's open policies, so run it while nobody is mid-match.
+1. **Database.** In the Supabase SQL Editor run `supabase/schema.sql` (new project). Upgrading an existing project? Run `supabase/upgrade-v3.sql` if you never ran it, then `supabase/upgrade-v4.sql` for friends, unique usernames and invites. The v3 upgrade replaces the seat table's open policies, so run it while nobody is mid-match.
 2. **Keys.** In `app/config.js` paste the Project URL and the *publishable* (anon) key from Project Settings > API. Never the secret key.
 3. **Verification function** (recommended). With the Supabase CLI: `supabase login`, `supabase link --project-ref <your-ref>`, `supabase functions deploy verify-match`. It reads its own keys from the platform; nothing to configure. Without it the game still works, but online results are only counted on the player's own device and are labelled as not verified.
 4. **Host the `app/` folder over HTTPS** (needed for install and offline): Netlify (drag the folder onto the dashboard), Cloudflare Pages, GitHub Pages or Vercel all work. Put your `Redaction35-Regular.woff2` and `.otf` font files next to `index.html`; they are not included here.
@@ -28,6 +29,12 @@ Installing: Chrome and Edge offer an install button in the address bar; on iPhon
 ## How versions stay in sync
 
 Every build stamps a hash of the rules (`engine.js`) and a protocol number. Players announce them when joining a room. A player on a different version is told to reload and is not let into the match, and the host cannot start while someone is out of date. The service worker always fetches the newest files when online, and shows an "update available" bar that waits until a match is over.
+
+## Friends and invites
+
+Online players have a unique username (2–16 letters, numbers or underscores; case-insensitive) claimed on first sign-in. Add a friend by typing their username; the other player accepts or declines. Friends can invite you to the room they are sitting in. The invite appears immediately, and if you were offline it is kept for 10 minutes and shown when you open the app. Invites are in-app only — no email or push notifications.
+
+Friends need the v4 database upgrade: run `supabase/upgrade-v4.sql` (a new project already gets it from `schema.sql`). Without it the Friends screen says which file to run; rooms and matches keep working.
 
 ## How stats are verified
 
@@ -49,7 +56,7 @@ Tests: `node verify/test-core.mjs`, `node verify/test-replay.mjs`, `node verify/
 
 ## Known limits
 
-- The SQL and the Edge Function were written and reviewed but not run against a live Supabase project; everything else was tested. Try one online match end to end after deploying.
+- The SQL and the Edge Function were written and reviewed but not run against a live Supabase project; everything else was tested. Try one online match end to end after deploying, plus one friend request and one room invite.
 - Online play needs a connection; a dropped player's seat is held for about 35 seconds, then teammates can take over.
 - The installable app was tested in Chromium. Safari on iPhone installs through "Add to Home Screen" and may behave differently.
 

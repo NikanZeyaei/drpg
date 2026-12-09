@@ -55,16 +55,20 @@
 </div>
 <div id="mpprof" hidden onclick="if(event.target==this)this.hidden=true"><div class="pk"><div id="mpProfBody"></div><div class=btns style="margin-top:14px"><button onclick="$('#mpprof').hidden=true">Close</button></div></div></div>
 <div id="mpjoin" hidden onclick="if(event.target==this)this.hidden=true"><div class="pk"><h2 style="margin-top:0">Play online</h2><div id="mpBody"></div><div class=btns style="margin-top:14px"><button onclick="$('#mpjoin').hidden=true">Close</button></div></div></div>
+<div id="friends" hidden onclick="if(event.target==this)this.hidden=true"><div class="pk fr"><h2 style="margin-top:0">Friends</h2><div id="frBody"></div><div class=btns style="margin-top:14px"><button onclick="$('#friends').hidden=true">Close</button></div></div></div>
+<div id="invite" hidden><div class="iv"><b id="ivFrom"></b><div id="ivText"></div><div class="btns"><button class="go" onclick="frJoinInvite()">Join room</button><button onclick="frLater()">Later</button></div></div></div>
 <div id="picker" hidden onclick="if(event.target==this)closePick()"><div class="pk"><h2 id="pkTitle" style="margin-top:0"></h2><div class="pkname"><label for="pkName">Player name</label><input id="pkName" maxlength="16" placeholder="Player 1" oninput="pickerName(this.value)"></div><div id="pkGrid"></div><div id="pkInfo" class="card">Tap a hero to see details.</div>
 <div class=btns style="margin-top:12px"><button class="go" id="pkOk" onclick="confirmPick()" disabled>Confirm</button><button onclick="randPick()"> Random</button><button onclick="closePick()">Cancel</button></div></div></div>
 <div id="tree" hidden onclick="if(event.target==this)this.hidden=true"><div class="pk"><div id="trTabs"></div><div id="trBody"></div><div class=btns style="margin-top:12px"><button onclick="$('#tree').hidden=true">Close</button></div></div></div>
 <div id="guide" hidden onclick="if(event.target==this)this.hidden=true"><div class="pk"><div id="gdBody" class="gd"></div><div class=btns style="margin-top:12px"><button onclick="$('#guide').hidden=true">Close</button></div></div></div>
-<div id="game" hidden><div><div class=btns style="justify-content:flex-end;margin-bottom:12px"><button class="snd" onclick="SFX.toggle()">Sound: on</button><button onclick="openGuide()">Guide</button><button onclick="askLeave()">Menu</button><button onclick="openTree(G.cur?G.cur.hero:G.units[0].hero,G.cur||G.units[0])"> Skill trees</button></div><div id="mpgbar" class="card" hidden style="margin-bottom:12px"></div><div id="score"></div><div id="arena"></div><div id="panel"></div><div class="chat" id="chat"></div><div class="seg" id="gtabs"><button class="on" data-t="heroes" onclick="gtab('heroes')">Heroes</button><button data-t="scores" onclick="gtab('scores')">Scoreboard</button><button class="tlog" data-t="log" onclick="gtab('log')">Log</button></div><div class="cols"><div class="team" id="tA"></div><div class="team" id="tB"></div></div><div id="stage" onclick="closeStage()"></div><div id="notice" hidden></div><div id="board"></div></div><div id="log"></div></div>
+<div id="game" hidden><div><div class=btns style="justify-content:flex-end;margin-bottom:12px"><button class="snd" onclick="SFX.toggle()">Sound: on</button><button onclick="openGuide()">Guide</button><button onclick="askLeave()">Menu</button><button onclick="openTree(G.cur?G.cur.hero:G.units[0].hero,G.cur||G.units[0])"> Skill trees</button></div><div id="mpgbar" class="card" hidden style="margin-bottom:12px"></div><div id="score"></div><div id="arena"></div><div id="panel"></div><div class="chat" id="chat"></div><div class="seg" id="gtabs"><button class="on" data-t="heroes" onclick="gtab('heroes')">Heroes</button><button data-t="scores" onclick="gtab('scores')">Scoreboard</button><button class="tlog" data-t="log" onclick="gtab('log')">Log</button></div><div class="cols"><div class="team" id="tA"></div><div class="team" id="tB"></div></div><div id="stage" onclick="closeStage()"></div><div id="notice" hidden></div>
+<div id="board"></div></div><div id="log"></div></div>
 <script src="engine.js"></script>
 <script src="ui.js"></script>
 <script src="version.js"></script>
 <script src="config.js"></script>
 <script src="net.js"></script>
+<script src="friends.js"></script>
 <script src="fade.js"></script>
 <script src="pwa.js"></script>
 </body></html>
