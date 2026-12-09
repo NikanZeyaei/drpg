@@ -18,10 +18,11 @@ Deno.serve(async (req: Request) => {
     // who is asking (the platform has already checked the login token; we need the account id)
     const token = (req.headers.get('Authorization') || '').replace('Bearer ', '');
     const { data: who } = await sb.auth.getUser(token);
-    if (!who?.user) return json({ verified: false, error: 'sign in first' }, 401);
+    if (!who?.user) { console.warn('verify-match: not signed in'); return json({ verified: false, error: 'sign in first' }, 401); }
 
-    const { data: room } = await sb.from('drpg_rooms').select('host_uid').eq('code', code).maybeSingle();
-    if (!room) return json({ verified: false, error: 'room not found' }, 404);
+    const { data: room, error: roomErr } = await sb.from('drpg_rooms').select('host_uid').eq('code', code).maybeSingle();
+    if (roomErr) throw roomErr;
+    if (!room) { console.warn('verify-match: room not found', code); return json({ verified: false, error: 'room not found' }, 404); }
 
     // the API returns at most 1000 rows per request, so read the log in pages
     const rows: unknown[] = [];
@@ -32,14 +33,17 @@ Deno.serve(async (req: Request) => {
       if (!data || data.length < 1000) break;
     }
 
+    console.log('verify-match: log rows', code, rows.length);
     const v = await verifyRows(rows, room.host_uid);
-    if (!v.ok) return json({ verified: false, error: v.error });
-    if (!v.players.some((p: { uid: string }) => p.uid === who.user.id)) return json({ verified: false, error: 'you were not in this match' }, 403);
+    if (!v.ok) { console.warn('verify-match: rejected', code, v.error); return json({ verified: false, error: v.error }); }
+    if (!v.players.some((p: { uid: string }) => p.uid === who.user.id)) { console.warn('verify-match: caller not in match', code); return json({ verified: false, error: 'you were not in this match' }, 403); }
 
     const { data: counted, error: e2 } = await sb.rpc('drpg_apply_match', { p_code: code, p_seed: v.seed, p_winner: v.winner, p_tick: v.tick, p_players: v.players });
-    if (e2) throw e2;
+    if (e2) { console.error('verify-match: apply failed', code, e2); throw e2; }
+    console.log('verify-match: counted', code, counted, v.tick, v.players.length);
     return json({ verified: true, counted: counted === true, winner: v.winner, tick: v.tick });
   } catch (e) {
+    console.error('verify-match: failed', e);
     return json({ verified: false, error: String((e as Error)?.message || e) }, 500);
   }
 });

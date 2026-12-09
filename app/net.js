@@ -567,7 +567,7 @@ function mpBars(){const b=$('#mpbar');if(!MP.on){b.hidden=true;$('#mpgbar').hidd
  const g=$('#goBtn');if(g){g.onclick=mpGo;g.textContent=MP.host?'Start match':(MP.rd[MP.id]?'Not ready':'Ready');g.disabled=MP.host?!can.ok:false}
  if(MP.started&&G){const gb=$('#mpgbar'),cu=G.cur,c=cu&&ctlU(cu),mine=c===MP.id,off=c&&!mpLive(c),take=off&&cu&&!MP.ff&&(cu.team===MP.team||MP.host);gb.hidden=false;
   const who=['A','B'].map(t=>'Team '+t+': '+mpPlayers(t).map(x=>`<a class=plink onclick="mpProfile('${x}')">${(mpLive(x)||x===MP.id)?'●':'○'} ${esc(nmOf(x))}</a>`+pingTag(x)).join(', ')).join(' · ');
-  gb.innerHTML=MP.ff?'<b>Restoring the match…</b>':MP.ended?'<b>Match ended</b>':(cu&&!winner()?`Online · you are <b>Team ${MP.team}</b> · ${mine?'<b>your turn</b>':`waiting for ${plink(c)}${off?' (offline)':''} to play ${esc(cu.name)}`} <span id="mptm"></span>${take?' <button onclick="mpTakeover()" style="padding:4px 12px;margin-left:8px">Take over</button>':''}`:`Online · you are <b>Team ${MP.team}</b>`)+(winner()&&vsText()?`<br><b>${vsText()}</b>`:'')+`<br><span class=st>${who}</span>`;
+  gb.innerHTML=MP.ff?'<b>Restoring the match…</b>':MP.ended?'<b>Match ended</b>':(cu&&!winner()?`Online · you are <b>Team ${MP.team}</b> · ${mine?'<b>your turn</b>':`waiting for ${plink(c)}${off?' (offline)':''} to play ${esc(cu.name)}`} <span id="mptm"></span>${take?' <button onclick="mpTakeover()" style="padding:4px 12px;margin-left:8px">Take over</button>':''}`:`Online · you are <b>Team ${MP.team}</b>`)+(winner()&&vsText()?`<br><b>${vsText()}</b>${MP.vstate&&MP.vstate!='checking'&&MP.vstate!='verified'?' <button onclick="mpVerify()" style="padding:3px 10px;margin-left:8px">Retry verification</button>':''}`:'')+`<br><span class=st>${who}</span>`;
   gb.insertAdjacentHTML('afterbegin',netHtml()+' ');$('#panel').classList.toggle('wait',!!cu&&!mine&&!winner());mpTick()}
  mpNetDraw();mpPingDraw()}
 /* ---- verified results: after a match, ask the server to replay it; only the server writes verified stats ---- */
@@ -575,13 +575,13 @@ async function mpVerify(){const code=MP.code;if(window.MP_TRANSPORT||!SUPABASE_C
  MP.vstate='checking';mpBars();
  try{const d=await sbClient();
   for(let i=0;i<4;i++){const r=await d.functions.invoke('verify-match',{body:{code}});
-   if(r.error){MP.vstate=(r.error.context&&r.error.context.status===404)?'unavailable':'error';MP.verr=String(r.error.message||'');break}
+   if(r.error){let msg='',st=0;try{const c=r.error.context;st=c&&c.status||0;const body=await c.clone().json();msg=(body&&(body.error||body.message))||''}catch(e){}MP.vstate=(st===404&&!/room not found/.test(msg))?'unavailable':(st===404?'rejected':'error');MP.verr=msg||String(r.error.message||'');console.warn('verify-match',code,st,MP.vstate,MP.verr);break}
    if(r.data&&r.data.verified){MP.vstate='verified';break}
    if(r.data&&/not finished|never started/.test(r.data.error||'')&&i<3){await new Promise(x=>setTimeout(x,2500));continue}
    MP.vstate='rejected';MP.verr=(r.data&&r.data.error)||'';break}}
  catch(e){MP.vstate='unavailable'}
  if(MP.vstate=='verified')VS.own=null;mpBars();if(!$('#profile').hidden)drawProfile()}
-const vsText=()=>({checking:'<span class=spin></span> Verifying the result…',verified:'✔ Result verified by the server',rejected:'⚠ Result could not be verified'+(MP.verr?' ('+esc(MP.verr)+')':''),error:'⚠ Verification failed, try again later',unavailable:'Result not verified (verification is not set up on this server)'}[MP.vstate]||'');
+const vsText=()=>({checking:'<span class=spin></span> Verifying the result…',verified:'✔ Result verified by the server',rejected:'⚠ Result could not be verified'+(MP.verr?' ('+esc(MP.verr)+')':''),error:'⚠ Verification failed'+(MP.verr?' ('+esc(MP.verr)+')':'')+' — try again later',unavailable:'Result not verified (verification is not set up on this server)'}[MP.vstate]||'');
 const VS={own:null,busy:false};
 async function statsOf(uid){const d=await sbClient(),r=await d.from('drpg_stats').select('*').eq('user_id',uid).maybeSingle();return r.data||null}
 const vTiles=s=>{const t=(l,v)=>`<div class=pt><b>${v}</b><span>${l}</span></div>`;return t('Verified matches',s.played)+t('Verified wins',s.wins)+t('Win rate',s.played?Math.round(100*s.wins/s.played)+'%':'-')+t('K/D',(s.deaths?s.kills/s.deaths:s.kills).toFixed(2))+t('MVPs',s.mvps)+t('Assists',s.assists)}
