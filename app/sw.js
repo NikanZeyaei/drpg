@@ -1,5 +1,5 @@
 /* DRPG service worker. The next line is rewritten by build.py on every build, which is how browsers notice a new version. */
-const V='5442eb151e';
+const V='1c2d642f74';
 const CACHE='drpg-'+V;
 const CORE=['./','index.html','styles.css','logo.svg','engine.js','ui.js','friends.js','fade.js','version.js','config.js','net.js','pwa.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/favicon-32.png'];
 const OPTIONAL=['Redaction35-Regular.woff2','Redaction35-Regular.otf'];   // your font files, if they sit next to index.html
