@@ -6,7 +6,7 @@
    Paste your Supabase URL and anon key below (setup steps are shown under "Play online"). */
 /* SUPABASE_CONFIG lives in config.js (your own file, never overwritten by updates) */
 if(typeof SUPABASE_CONFIG==='undefined')window.SUPABASE_CONFIG={url:'',anonKey:'',missing:true};   /* config.js was not published with the site */
-const MP={uidOf:{},ver:{},hostUid:null,vstate:'',net:'connecting',out:[],su:new Set(),afk:{},pf:{},ff:false,limit:0,pend:false,tk:null,seed:null,rejoin:false,hist:false,on:false,started:false,id:Math.random().toString(36).slice(2,10),code:'',seat:null,team:null,host:false,hostId:null,bus:null,tr:null,seats:{},nm:{},rd:{},tn:{A:'',B:''},ctl:{},q:[],ended:false,sent:'',okey:'',lastCfg:'',recorded:null};
+const MP={uidOf:{},ver:{},hostUid:null,vstate:'',net:'connecting',out:[],su:new Set(),afk:{},pf:{},ff:false,limit:0,pend:false,tk:null,seed:null,rejoin:false,hist:false,on:false,started:false,id:Math.random().toString(36).slice(2,10),code:'',seat:null,team:null,host:false,hostId:null,bus:null,tr:null,seats:{},ping:{},pingT:{},pingIv:0,pinging:false,nm:{},rd:{},tn:{A:'',B:''},ctl:{},q:[],ended:false,sent:'',okey:'',lastCfg:'',recorded:null};
 const ORIG={pick,clickCard,upg,render,buildSetup,buildChat,leave,showMenu};
 const sbLoad=()=>new Promise((ok,no)=>{if(window.supabase&&supabase.createClient)return ok();const e=document.createElement('script');e.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';e.onload=ok;e.onerror=()=>no(new Error('Could not load Supabase'));document.head.appendChild(e)});
 /* Supabase transport: rooms are rows. drpg_log is an append-only message log (its id gives everyone the same order),
@@ -24,19 +24,21 @@ function sbTransport(){let cl,hb;const init=async()=>{if(!cl)cl=await sbClient()
   async hostUid(c){const d=await init(),r=await d.from('drpg_rooms').select('host_uid').eq('code',c).maybeSingle();return r.data?r.data.host_uid:null},
   async claim(c,role,id){const d=await init(),r=await d.rpc('drpg_claim_seat',{p_code:c,p_role:role,p_client:id});if(r.error)throw r.error;if(r.data===true)beat(d,c,role,id);return r.data===true},
   async release(c,role,final){if(final)clearInterval(hb);const d=await init();await d.rpc('drpg_release_seat',{p_code:c,p_role:role})},
-  async open(c,onMsg,onSeats,onStatus){const d=await init(),seen=new Set(),buf=[];let ready=false,maxId=0,first=true;onStatus=onStatus||(()=>{});
+  async open(c,onMsg,onSeats,onStatus,onPing){const d=await init(),seen=new Set(),buf=[];let ready=false,maxId=0,first=true;onStatus=onStatus||(()=>{});onPing=onPing||(()=>{});
    const push=r=>{if(seen.has(r.id))return;seen.add(r.id);if(r.id>maxId)maxId=r.id;onMsg(wrap(r))};
    /* catch-up: anything missed while the realtime socket was down is fetched by id, in order */
    const catchUp=async()=>{try{const h=await d.from('drpg_log').select('id,uid,created_at,msg').eq('code',c).gt('id',maxId).order('id');if(h.error)throw h.error;h.data.forEach(push);onSeats(toMap(await seatRows(d,c)));onStatus('online')}catch(e){onStatus('connecting')}};
    const ch=d.channel('drpg-'+c+'-'+Math.random().toString(36).slice(2,6))
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'drpg_log',filter:'code=eq.'+c},p=>ready?push(p.new):buf.push(p.new))
     .on('postgres_changes',{event:'*',schema:'public',table:'drpg_seats'},async()=>{try{onSeats(toMap(await seatRows(d,c)))}catch(e){}});
+   let pch=null;
+   try{pch=d.channel('drpg-ping-'+c);pch.on('broadcast',{event:'ping'},m=>{const p=m&&m.payload;if(!p)return;const id=p.client,ms=Number(p.ms);if(typeof id!=='string'||!id||!isFinite(ms))return;onPing(id,Math.max(0,Math.min(60000,Math.round(ms))))});pch.subscribe()}catch(e){pch=null}
    const iv=setInterval(()=>{if(ready)catchUp()},4000);
    await new Promise((ok,no)=>ch.subscribe(st=>{if(st=='SUBSCRIBED'){onStatus('online');if(!first&&ready)catchUp();ok()}else if(st=='CHANNEL_ERROR'||st=='TIMED_OUT'||st=='CLOSED'){onStatus('connecting');if(first)no(new Error('Realtime connection failed'))}}));
    first=false;
    const h=await d.from('drpg_log').select('id,uid,created_at,msg').eq('code',c).order('id');if(h.error)throw h.error;
    [...h.data,...buf].sort((x,y)=>x.id-y.id).forEach(push);ready=true;onSeats(toMap(await seatRows(d,c)));
-   return{send:m=>d.from('drpg_log').insert({code:c,msg:m}).then(r=>{if(r.error)throw r.error}),sync:catchUp,close(){clearInterval(iv);d.removeChannel(ch)}}}}}
+   return{send:m=>d.from('drpg_log').insert({code:c,msg:m}).then(r=>{if(r.error)throw r.error}),sync:catchUp,ping:(id,ms)=>{try{const p=pch&&pch.send({type:'broadcast',event:'ping',payload:{client:id,ms:Math.round(ms)}});if(p&&p.catch)p.catch(()=>{})}catch(e){}},close(){clearInterval(iv);d.removeChannel(ch);if(pch)d.removeChannel(pch)}}}}}
 const mpTr=()=>window.MP_TRANSPORT||(SUPABASE_CONFIG.url&&SUPABASE_CONFIG.anonKey?(MP.sb=MP.sb||sbTransport()):null);
 const mpCode=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';for(let i=0;i<5;i++)c+=a[Math.floor(Math.random()*a.length)];return c};
 const opp=()=>MP.team=='A'?'B':'A';
@@ -438,7 +440,9 @@ const captain=t=>{for(let i=0;i<5;i++)if(MP.seats[t+i])return MP.seats[t+i];retu
 const ctlOf=(t,i)=>MP.seats[t+i]||captain(t);
 const ctlU=u=>MP.ctl[u.minion?u.owner:u.id];
 const mpLive=c=>Object.values(MP.seats).includes(c);
+function mpPingDraw(){const T=Date.now();document.querySelectorAll('[data-ping]').forEach(e=>{const c=e.getAttribute('data-ping'),ms=MP.ping[c],t=MP.pingT[c];if(ms==null||!t||T-t>16000){e.className='ping none';e.textContent='● —';return}const k=ms<150?'good':ms<300?'warn':'bad';e.className='ping '+k;e.textContent='● '+ms+' ms'})}
 const plink=c=>`<a class=plink onclick="mpProfile('${c}')">${esc(nmOf(c))}</a>`;
+const pingTag=c=>`<span class="ping none" data-ping="${esc(c)}">● —</span>`;
 /* ---- connection state, saved session, reliable outbox ---- */
 const PROTO=3;
 const MYV=()=>({rules:(typeof BUILD!='undefined'?BUILD.rules:'dev'),proto:PROTO,app:(typeof BUILD!='undefined'?BUILD.app:'dev')});
@@ -452,6 +456,13 @@ function mpNetSet(st){MP.net=st;mpNetDraw()}
 const netText=()=>NETTXT[MP.net||'connecting']+(MP.out.length?` · ${MP.out.length} unsent`:'')+(MP.ff?' · restoring match…':'');
 const netHtml=()=>`<span class="net ${MP.net||'connecting'}">${netText()}</span>`;
 function mpNetDraw(){document.querySelectorAll('.net').forEach(e=>{e.className='net '+(MP.net||'connecting');e.textContent=netText()})}
+async function mpPing(){if(!MP.on||MP.pinging)return;const code=MP.code,id=MP.id;MP.pinging=true;
+ try{const d=await sbClient(),t0=performance.now(),r=await d.rpc('drpg_room_seats',{p_code:code});if(r.error)throw r.error;
+  const ms=Math.max(1,Math.min(60000,Math.round(performance.now()-t0)));if(!MP.on||MP.code!==code||MP.id!==id)return;
+  MP.ping[id]=ms;MP.pingT[id]=Date.now();if(MP.bus&&MP.bus.ping)MP.bus.ping(id,ms);
+ }catch(e){}finally{if(MP.code===code&&MP.id===id)MP.pinging=false;mpPingDraw()}}
+function mpPingStart(){mpPingStop();mpPing();MP.pingIv=setInterval(mpPing,5000)}
+function mpPingStop(){clearInterval(MP.pingIv);MP.pingIv=0;MP.pinging=false;MP.ping={};MP.pingT={}}
 addEventListener('online',()=>{if(MP.on){mpNetSet('connecting');mpFlush();MP.bus&&MP.bus.sync&&MP.bus.sync()}});
 addEventListener('offline',()=>{if(MP.on)mpNetSet('offline')});
 let MPU=0;
@@ -480,14 +491,16 @@ async function mpRejoin(){const b=_btn('[onclick="mpRejoin()"]');Load.busy(b,tru
 function mpForget(){mpUnsave();mpOpen()}
 function mpProf(){const s=PROF.stats,hs=Object.entries(PROF.heroes).sort((a,b)=>b[1].played-a[1].played);return{avatar:PROF.avatar,tagline:PROF.tagline||'',played:s.played,wins:s.wins,kills:s.kills,deaths:s.deaths,assists:s.assists,mvps:s.mvps,op:PROF.online.played,ow:PROF.online.wins,fav:hs[0]?hs[0][0]:''}}
 async function mpEnter(code,seat,rejoin){
- Object.assign(MP,{on:true,started:false,code,seat,team:seat[0],host:seat=='A0',hostId:seat=='A0'?MP.id:null,seats:{},nm:{[MP.id]:PROF.name||'Player'},pf:{[MP.id]:mpProf()},rd:{},tn:{A:'',B:''},ctl:{},q:[],ended:false,sent:'',okey:'',lastCfg:'',recorded:null,hist:true,rejoin:!!rejoin,uidOf:{},ver:{},hostUid:null,vstate:'',out:[],su:new Set(),afk:{},ff:false,net:'connecting',limit:0,pend:false,tk:null,seed:null});
+ mpPingStop();
+ Object.assign(MP,{on:true,started:false,code,seat,team:seat[0],host:seat=='A0',hostId:seat=='A0'?MP.id:null,seats:{},ping:{},pingT:{},nm:{[MP.id]:PROF.name||'Player'},pf:{[MP.id]:mpProf()},rd:{},tn:{A:'',B:''},ctl:{},q:[],ended:false,sent:'',okey:'',lastCfg:'',recorded:null,hist:true,rejoin:!!rejoin,uidOf:{},ver:{},hostUid:null,vstate:'',out:[],su:new Set(),afk:{},ff:false,net:'connecting',limit:0,pend:false,tk:null,seed:null});
  if(!rejoin){S.mode='elim';S.size=Math.max(2,Math.min(S.size||3,5));S.pn[MP.team][+seat[1]]=PROF.name||'Player'}
  mpSave();
  let real=null,ok,fail;const ready=new Promise((a,b)=>{ok=a;fail=b});ready.catch(()=>{});
- MP.bus={send:m=>ready.then(()=>real.send(m)),close:()=>real&&real.close(),sync:()=>real&&real.sync&&real.sync()};
+ MP.bus={send:m=>ready.then(()=>real.send(m)),close:()=>real&&real.close(),sync:()=>real&&real.sync&&real.sync(),ping:(id,ms)=>real&&real.ping&&real.ping(id,ms)};
  try{if(MP.tr.hostUid)MP.hostUid=await MP.tr.hostUid(code)}catch(e){}
- let h;try{h=await MP.tr.open(code,mpMsg,seats=>{MP.seats=seats;if(!MP.hostId&&seats.A0)MP.hostId=seats.A0;mpBars();if(!MP.started&&!$('#setup').hidden)buildSetup();mpFit()},st=>mpNetSet(st))}catch(e){fail(e);MP.on=false;MP.bus=null;throw e}
+ let h;try{h=await MP.tr.open(code,mpMsg,seats=>{MP.seats=seats;if(!MP.hostId&&seats.A0)MP.hostId=seats.A0;mpBars();if(!MP.started&&!$('#setup').hidden)buildSetup();mpFit()},st=>mpNetSet(st),(id,ms)=>{if(!MP.on||id===MP.id||!mpLive(id))return;MP.ping[id]=ms;MP.pingT[id]=Date.now();mpPingDraw()})}catch(e){fail(e);MP.on=false;MP.bus=null;throw e}
  real=h;ok();MP.hist=false;if(!MP.on)return;
+ mpPingStart();
  mpSend({t:'hello',name:PROF.name||'Player',host:MP.host,prof:mpProf(),v:MYV()});
  $('#mpjoin').hidden=true;
  if(!MP.started){$('#menu').hidden=true;$('#profile').hidden=true;$('#setup').hidden=false;scrollTo(0,0);buildSetup()}
@@ -549,14 +562,14 @@ function mpTurnWatch(){if(MP.ff||G.busy||winner()||!G.cur)return;if(MP.tk!==G.ti
 function mpTick(){const e=$('#mptm');if(!e||!MP.started||!G||!G.cur||G.busy||winner()||MP.ff){if(e)e.textContent='';return}const l=mpLimit();if(!l){e.textContent='';return}const left=Math.max(0,Math.ceil(l-(Date.now()-MP.tt0)/1000));e.textContent=`⏱ ${left}s`;e.className=left<=10?'low':''}
 setInterval(mpTick,500);
 function mpBars(){const b=$('#mpbar');if(!MP.on){b.hidden=true;$('#mpgbar').hidden=true;return}
- const can=mpCan(),roster=t=>Object.keys(MP.seats).filter(r=>r[0]==t).sort().map(r=>plink(MP.seats[r])+(MP.seats[r]===MP.hostId?' (host)':'')+(MP.rd[MP.seats[r]]?' ✓':'')).join(', ')||'-';
+ const can=mpCan(),roster=t=>Object.keys(MP.seats).filter(r=>r[0]==t).sort().map(r=>plink(MP.seats[r])+(MP.seats[r]===MP.hostId?' (host)':'')+(MP.rd[MP.seats[r]]?' ✓':'')+pingTag(MP.seats[r])).join(', ')||'-';
  b.hidden=false;b.innerHTML=`${netHtml()} Room <b>${MP.code}</b> · you are <b>Team ${MP.team}</b>, seat ${+MP.seat[1]+1}${MP.host?' (host)':''} · ${can.count} player${can.count==1?'':'s'} · v${esc(MYV().app)}<br><span class=st>Team A: ${roster('A')} · Team B: ${roster('B')}</span>${MP.host?`<br><span class=st>${!can.hasB?'Waiting for a player on Team B':can.wait.length?'Waiting on: '+esc(can.wait.join(', ')):'Everyone is ready'}</span>`:''}${MP.on&&!MP.started?' <button class="fr-lobby" onclick="frOpen()">Invite friends</button>':''}`;
  const g=$('#goBtn');if(g){g.onclick=mpGo;g.textContent=MP.host?'Start match':(MP.rd[MP.id]?'Not ready':'Ready');g.disabled=MP.host?!can.ok:false}
  if(MP.started&&G){const gb=$('#mpgbar'),cu=G.cur,c=cu&&ctlU(cu),mine=c===MP.id,off=c&&!mpLive(c),take=off&&cu&&!MP.ff&&(cu.team===MP.team||MP.host);gb.hidden=false;
-  const who=['A','B'].map(t=>'Team '+t+': '+mpPlayers(t).map(x=>`<a class=plink onclick="mpProfile('${x}')">${(mpLive(x)||x===MP.id)?'●':'○'} ${esc(nmOf(x))}</a>`).join(', ')).join(' · ');
+  const who=['A','B'].map(t=>'Team '+t+': '+mpPlayers(t).map(x=>`<a class=plink onclick="mpProfile('${x}')">${(mpLive(x)||x===MP.id)?'●':'○'} ${esc(nmOf(x))}</a>`+pingTag(x)).join(', ')).join(' · ');
   gb.innerHTML=MP.ff?'<b>Restoring the match…</b>':MP.ended?'<b>Match ended</b>':(cu&&!winner()?`Online · you are <b>Team ${MP.team}</b> · ${mine?'<b>your turn</b>':`waiting for ${plink(c)}${off?' (offline)':''} to play ${esc(cu.name)}`} <span id="mptm"></span>${take?' <button onclick="mpTakeover()" style="padding:4px 12px;margin-left:8px">Take over</button>':''}`:`Online · you are <b>Team ${MP.team}</b>`)+(winner()&&vsText()?`<br><b>${vsText()}</b>`:'')+`<br><span class=st>${who}</span>`;
   gb.insertAdjacentHTML('afterbegin',netHtml()+' ');$('#panel').classList.toggle('wait',!!cu&&!mine&&!winner());mpTick()}
- mpNetDraw()}
+ mpNetDraw();mpPingDraw()}
 /* ---- verified results: after a match, ask the server to replay it; only the server writes verified stats ---- */
 async function mpVerify(){const code=MP.code;if(window.MP_TRANSPORT||!SUPABASE_CONFIG.url||!AU.user){MP.vstate='';return}
  MP.vstate='checking';mpBars();
@@ -625,9 +638,9 @@ buildSetup=function(){if(!MP.on||MP.started)return ORIG.buildSetup();
   for(let i=0;i<n&&sl[i];i++){const role=t+i,ow=MP.seats[role],ctl=ow||cap;
    if(ctl!==MP.id){sl[i].disabled=true;pn[i].readOnly=true}if(ks[i])ks[i].disabled=!capMe;
    const who=ow?(ow===MP.id?'You':plink(ow))+(ow===MP.hostId?' (host)':'')+(MP.rd[ow]?' · ready':''):'Open seat'+(cap?' · played by '+plink(cap):'');
-   sl[i].insertAdjacentHTML('afterend',`<div class=st style="margin:-4px 0 8px">${who}${!ow&&!MP.host?` <button onclick="mpMove('${role}')" style="padding:3px 12px;margin-left:8px">Sit here</button>`:''}</div>`)}});
- $('#slots').oninput=mpSync;$('#goal').oninput=$('#xp').oninput=mpSync;$('#ttl').onchange=mpSync;mpSync()};
+   sl[i].insertAdjacentHTML('afterend',`<div class=st style="margin:-4px 0 8px">${who}${ow?pingTag(ow):''}${!ow&&!MP.host?` <button onclick="mpMove('${role}')" style="padding:3px 12px;margin-left:8px">Sit here</button>`:''}</div>`)}});
+ $('#slots').oninput=mpSync;$('#goal').oninput=$('#xp').oninput=mpSync;$('#ttl').onchange=mpSync;mpSync();mpPingDraw()};
 showMenu=function(){if(MP.on&&!MP.started)mpClose();ORIG.showMenu()};
 leave=function(){if(MP.on)mpClose();ORIG.leave()};
-function mpClose(){if(MP.bus){try{mpSend({t:'leave'});if(MP.seat)MP.tr.release(MP.code,MP.seat,true);setTimeout(()=>{try{MP.bus&&MP.bus.close()}catch(e){}},1500)}catch(e){}}mpUnsave();window.FF=false;Load.hide();Object.assign(MP,{on:false,started:false,team:null,seat:null,seats:{},nm:{},rd:{},ctl:{},q:[],ended:true,sent:'',okey:'',ff:false,hist:false,uidOf:{},ver:{},vstate:''});$('#mpbar').hidden=true;$('#mpgbar').hidden=true;$('#panel').classList.remove('wait');const g=$('#goBtn');if(g){g.onclick=()=>start();g.textContent='Start game';g.disabled=false}}
+function mpClose(){mpPingStop();if(MP.bus){try{mpSend({t:'leave'});if(MP.seat)MP.tr.release(MP.code,MP.seat,true);setTimeout(()=>{try{MP.bus&&MP.bus.close()}catch(e){}},1500)}catch(e){}}mpUnsave();window.FF=false;Load.hide();Object.assign(MP,{on:false,started:false,team:null,seat:null,seats:{},ping:{},pingT:{},nm:{},rd:{},ctl:{},q:[],ended:true,sent:'',okey:'',ff:false,hist:false,uidOf:{},ver:{},vstate:''});$('#mpbar').hidden=true;$('#mpgbar').hidden=true;$('#panel').classList.remove('wait');const g=$('#goBtn');if(g){g.onclick=()=>start();g.textContent='Start game';g.disabled=false}}
 if(SUPABASE_CONFIG.url&&SUPABASE_CONFIG.anonKey&&!window.MP_TRANSPORT)auInit().then(()=>{const sv=mpSaved();if(sv&&sv.started&&!MP.on)mpOpen()}).catch(()=>{});

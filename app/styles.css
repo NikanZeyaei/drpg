@@ -222,6 +222,7 @@ th{background:var(--ink);color:var(--paper);font-weight:400;text-transform:upper
 @media(max-width:640px){#arena .num{font-size:18px}}
 #panel.wait{opacity:.5;pointer-events:none}#mpbar b,#mpgbar b{letter-spacing:2px}.mpcode{font:700 34px "Redaction 35",Georgia,serif;letter-spacing:8px}#mpBody p{margin:0 0 12px}#mpBody code{background:var(--sunk);padding:1px 5px}#mpBody pre{background:var(--sunk);border:1px solid var(--ink);padding:10px;overflow:auto;font-size:12px;max-height:180px}
 .plink{cursor:pointer;text-decoration:underline dotted}#mptm{font-variant-numeric:tabular-nums}#mptm.low{text-decoration:underline}
+.ping{font-size:11px;letter-spacing:.4px;margin-left:6px;white-space:nowrap;font-variant-numeric:tabular-nums}.ping.none{color:#999}.ping.good{color:#2f7d3a}.ping.warn{color:#a06a00}.ping.bad{color:#b3261e}#setup .ping.none{color:#8a8a8a}#setup .ping.good{color:#8ed36a}#setup .ping.warn{color:#ffc300}#setup .ping.bad{color:#ff7a6b}
 
 /* ===== responsive fixes ===== */
 /* chat bar: never wider than the screen */
