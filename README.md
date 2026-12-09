@@ -75,10 +75,6 @@ Everything that waits has visible feedback, built from a few helpers in `app/ui.
 
 All animation stops when the device asks for reduced motion.
 
-## Film grain
-
-A fine black-and-white grain sits over the whole app (the `#grain` layer in `index.html`, styled at the end of `styles.css`). Players choose Off, Subtle (default) or Strong in Settings, and the choice is remembered. It never receives clicks, stands still when "Reduced motion" is on or the device asks for less motion, and is hidden when printing or when the device asks for higher contrast. To change the look, edit the opacity values or the noise settings in the `#grain::before` rule.
-
 ## Online play shows the setup screen on the live site (but works on my computer)
 
 The setup screen means the `config.js` published on the website has no keys. "Play online" now says what the site loaded ("Project URL: empty, key: empty", or "config.js was not found"). Check:

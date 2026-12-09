@@ -206,9 +206,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='ArrowDown'&&e.key!=='ArrowUp
  e.preventDefault();items[(i<0?(e.key==='ArrowDown'?0:items.length-1):(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length)].focus()});
 function quick(){S.size=3;S.mode='elim';for(const t of 'AB')S.picks[t]=[...HN].sort(()=>Math.random()-.5).slice(0,3);buildSetup();$('#menu').hidden=true;start()}
 function toggleCalm(){const c=document.body.classList.toggle('calm');try{localStorage.setItem('calm',c?'1':'0')}catch(e){}$('#calmBtn').textContent='Reduced motion: '+(c?'on':'off')}
-const Grain={get(){try{return localStorage.getItem('grain')||'low'}catch(e){return 'low'}},set(v){try{localStorage.setItem('grain',v)}catch(e){}document.documentElement.dataset.grain=v;if(!$('#guide').hidden)openSettings()}};
 function openSettings(){$('#gdBody').innerHTML=`<h2>Settings</h2><h3>Sound</h3><p>Sound effects are generated in your browser.</p><div class=btns><button class="snd" onclick="SFX.toggle()">Sound: ${SFX.on()?'on':'off'}</button></div>
-<h3>Film grain</h3><p>A fine film texture over the whole game. It stands still when reduced motion is on.</p><div class=seg>${[['off','Off'],['low','Subtle'],['high','Strong']].map(([v,l])=>`<button class="${Grain.get()==v?'on':''}" onclick="Grain.set('${v}')">${l}</button>`).join('')}</div>
 <h3>Motion</h3><p>Turns off animations and transitions.</p><div class=btns><button id="calmBtn" onclick="toggleCalm()">Reduced motion: ${document.body.classList.contains('calm')?'on':'off'}</button></div>`;$('#guide').hidden=false}
 try{if(localStorage.getItem('calm')=='1')document.body.classList.add('calm')}catch(e){}
 function closeStage(){const e=$('#stage');if(!e.innerHTML)return;e.classList.add('out');setTimeout(()=>{if(e.classList.contains('out')){e.innerHTML='';e.classList.remove('out')}},250)}
