@@ -111,6 +111,8 @@ button :is(.st,small,span,b,i,em){color:inherit}
 .sp .tg{font-size:10px;text-transform:uppercase;letter-spacing:1px}.sp .sb{width:38px;height:4px;border:1px solid var(--ink);margin:2px 0;background:var(--paper)}.sb i{display:block;height:100%;background:var(--ink);transition:width .7s cubic-bezier(.3,.7,.2,1)}
 .fig{width:40px;height:52px;overflow:visible}.fig *{fill:var(--paper);stroke:var(--ink);stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}.fig .f{fill:var(--ink)}
 .sp.A .fig{transform:scaleX(-1)}
+.sp.A img.fig{transform:none}.sp.B img.fig{transform:scaleX(-1)}
+.sp.A.dead img.fig{transform:rotate(80deg) translate(6px,-8px)}.sp.B.dead img.fig{transform:scaleX(-1) rotate(80deg) translate(6px,-8px)}
 .stx{position:absolute;top:20px;right:-20px;width:58px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px;z-index:2;pointer-events:none}.stx .st{display:block;width:18px;height:18px;line-height:0;pointer-events:auto;cursor:help}.stx img{display:block;width:18px;height:18px;image-rendering:pixelated}@media(max-width:640px){.stx{top:16px;right:-4px;width:44px;gap:1px}.stx .st,.stx img{width:14px;height:14px}}
 .sp.dead .fig *{fill:var(--soft);stroke:var(--mu)}.sp.dead .fig .f{fill:var(--mu)}.sp.dead .fig{transform:rotate(80deg) translate(6px,-8px)}.sp.A.dead .fig{transform:scaleX(-1) rotate(80deg) translate(6px,-8px)}.sp.dead .tg{text-decoration:line-through}
 .sp.act::before,.sp.tgt::before{content:'';position:absolute;top:58%;border:6px solid transparent;animation:cur 1s ease-in-out infinite;z-index:3}
