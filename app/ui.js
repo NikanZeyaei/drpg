@@ -27,7 +27,7 @@ function dieHtml(v){if(!PIPS[v])return`<span class=d>${v}</span>`;
 async function show(label,vals,note=''){SFX.play('roll');const d=document.createElement('div');d.className='roll';d.innerHTML=`<b>${label}</b> ${vals.map(dieHtml).join('')} ${note}`;$('#stage').appendChild(d);log(` ${label}: ${vals.join(', ')} ${note}`);await sleep(650)}
 function stageReset(){$('#stage').innerHTML='';$('#stage').classList.remove('out')}
 function afterRun(){toPanel();const sid=G.sid;setTimeout(()=>{if(G&&G.sid===sid)closeStage()},1500)}
-function onSpawn(m,o){const w=document.createElement('div');w.className='cell';w.dataset.cid=m.id;w.innerHTML=`<div class="sp ${o.team}" data-id="${m.id}" onclick="clickCard(${m.id})"><div class=tg>Skeleton</div><div class=sb><i></i></div>${fig('Skeleton')}</div>`;$('#arena').appendChild(w);layoutStage()}
+function onSpawn(m,o){const w=document.createElement('div');w.className='cell';w.dataset.cid=m.id;w.innerHTML=`<div class="sp ${o.team}" data-id="${m.id}" onclick="clickCard(${m.id})"><div class=tg>Skeleton</div><div class=sb><i></i></div>${fig('Skeleton')}<div class="refl" aria-hidden="true">${fig('Skeleton')}</div><div class=stx></div></div>`;$('#arena').appendChild(w);layoutStage()}
 function openGuide(){$('#gdBody').innerHTML=`<h2>Player guide</h2>
 <h3>Goal</h3><ul><li><b>Elimination:</b> knock out every hero on the other team. The last team standing wins.</li>
 <li><b>Deathmatch:</b> every hero respawns after dying, staying down one turn longer each time. Each kill is 1 point for the killer's team. The first team to the kill goal wins.</li></ul>
@@ -147,10 +147,22 @@ function layoutStage(){const a=$('#arena');if(!G||!G.lay||!a||!a.querySelector('
 
  for(const id in L.ctr){const[x,y,dk]=L.ctr[id],w=a.querySelector(`.cell[data-cid="${id}"]`);if(!w)continue;w.style.left=x+'px';w.style.top=y+'px';w.style.setProperty('--k',dk);w.style.zIndex=Math.round(y);const s=w.firstElementChild;s.classList.toggle('l',x<W/2);s.classList.toggle('r',x>=W/2)}
  updateStage()}
-function dungeonBg(W,H,fl){return`<line x1="0" x2="${W}" y1="${fl}" y2="${fl}" stroke="currentColor" stroke-opacity=".35" stroke-width="1"/>`}
-function buildStage(){const sp=u=>`<div class="cell" data-cid="${u.id}"><div class="sp ${u.team}" data-id="${u.id}" onclick="clickCard(${u.id})"><div class=tg>${u.hero}</div><div class=sb><i></i></div>${fig(u.hero)}<div class=stx></div></div></div>`;
- planLayout();$('#arena').innerHTML='<svg class="bg"></svg><svg class="gnd"></svg><div class=bn></div>'+G.units.map(sp).join('');layoutStage();
- const cl=$('#game .cols');cl.innerHTML=G.teams.map(t=>`<div class="team" id="t${t}"></div>`).join('');cl.classList.toggle('many',G.teams.length>2)}
+function dungeonBg(W,H,fl){return ''}
+function sceneHtml(){return `<div class="scene" aria-hidden="true">
+ <div class="world"><div class="sky"></div><div class="sea"></div><div class="bloom"></div><div class="shimmer"></div>
+  <div class="tint"></div><div class="glow"></div><div class="sun"></div><div class="sunpath"></div><div class="glints"></div>
+  <div class="shaft s1"></div><div class="shaft s2"></div><div class="shaft s3"></div>
+  <div class="fog"></div></div>
+ <div class="tilt top"></div><div class="tilt bot"></div><div class="fg"></div>
+ <div class="rock l"></div><div class="rock r"></div>
+ <canvas class="motes" width="480" height="270"></canvas><div class="vignette"></div>
+</div>`}
+let MOTES=0;
+function startMotes(cv){if(!cv)return;cancelAnimationFrame(MOTES);MOTES=0;const x=cv.getContext('2d'),W=cv.width,H=cv.height,still=matchMedia('(prefers-reduced-motion:reduce)').matches||document.body.classList.contains('calm'),M=Array.from({length:44},()=>({x:Math.random()*W,y:Math.random()*H,v:.06+Math.random()*.18,p:Math.random()*6}));
+ const tick=ms=>{if(!cv.isConnected){MOTES=0;return}x.clearRect(0,0,W,H);M.forEach(m=>{if(!still){m.x=(m.x+m.v)%W;m.y-=m.v*.28;if(m.y<0)m.y=H}x.globalAlpha=still?.3:.2+.35*Math.sin(ms/720+m.p);x.fillStyle='#ffe9b0';const s=m.v>.2?2:1;x.fillRect(m.x|0,m.y|0,s,s)});MOTES=requestAnimationFrame(tick)};MOTES=requestAnimationFrame(tick)}
+function buildStage(){const sp=u=>`<div class="cell" data-cid="${u.id}"><div class="sp ${u.team}" data-id="${u.id}" onclick="clickCard(${u.id})"><div class=tg>${u.hero}</div><div class=sb><i></i></div>${fig(u.hero)}<div class="refl" aria-hidden="true">${fig(u.hero)}</div><div class=stx></div></div></div>`;
+ planLayout();$('#arena').innerHTML=sceneHtml()+'<svg class="bg"></svg><svg class="gnd"></svg><div class=bn></div>'+G.units.map(sp).join('');layoutStage();
+ const cl=$('#game .cols');cl.innerHTML=G.teams.map(t=>`<div class="team" id="t${t}"></div>`).join('');cl.classList.toggle('many',G.teams.length>2);startMotes($('#arena').querySelector('.motes'))}
 window.addEventListener('resize',()=>{if(G&&!$('#game').hidden)layoutStage()});
 const spr=u=>$(`#arena .sp[data-id="${u.id}"]`);
 function anim(e,c){if(!e)return;e.classList.remove(c);void e.offsetWidth;e.classList.add(c)}

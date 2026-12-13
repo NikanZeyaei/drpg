@@ -490,3 +490,50 @@ html:has(#setup:not([hidden])){background:#1e1d1a}
 #invite .btns button{padding:6px 12px}
 #mpbar .fr-lobby{margin-left:10px;padding:3px 10px;border:0;background:#ffc300;color:#1e1d1a;font-size:11px;letter-spacing:.5px;cursor:pointer}
 @media(max-width:520px){#invite{right:12px;left:12px;bottom:12px;width:auto}.fr-act button{padding:5px 8px}}
+
+
+/* ===== HD-2D sea battlefield: sky behind, sea underfoot, repeated horizontally ===== */
+#arena{background:#0a2a3a}
+#arena .scene{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;isolation:isolate;background:#0a2a3a}
+#arena .scene .world{position:absolute;inset:0;overflow:hidden;filter:saturate(1.14) sepia(.09) contrast(1.12) brightness(1.03)}
+#arena .scene .sky,#arena .scene .sea,#arena .scene .bloom{position:absolute;inset:0;background-repeat:repeat-x;background-position:0 0;background-size:auto 100%;image-rendering:pixelated}
+#arena .scene .sky{background-image:url(bg/sky.png)}
+#arena .scene .sea{background-image:url(bg/sea.png);z-index:1}
+#arena .scene .bloom{background-image:url(bg/sea.png),url(bg/sky.png);z-index:2;filter:blur(12px) brightness(1.45) saturate(1.2);mix-blend-mode:screen;opacity:.48}
+#arena .scene .glow{position:absolute;inset:0;z-index:3;background:radial-gradient(ellipse at 74% 18%,rgba(255,221,160,.95),transparent 60%);mix-blend-mode:soft-light;opacity:.95}
+#arena .scene .tint{position:absolute;inset:0;z-index:3;background:radial-gradient(ellipse at 76% 24%,transparent 10%,rgba(40,30,70,.5) 85%);mix-blend-mode:multiply;opacity:.5}
+#arena .scene .shaft{position:absolute;top:-30%;width:9%;height:140%;left:52%;z-index:4;background:linear-gradient(to bottom,rgba(255,241,201,.85),rgba(255,241,201,0));transform-origin:top;transform:rotate(-24deg);filter:blur(10px);mix-blend-mode:screen;opacity:.45;animation:sceneShaft 9s ease-in-out infinite alternate}
+#arena .scene .shaft.s2{left:66%;width:5%;animation-delay:-3s}
+#arena .scene .shaft.s3{left:80%;width:12%;animation-delay:-6s}
+@keyframes sceneShaft{from{opacity:.14}to{opacity:.3}}
+#arena .scene .fog{position:absolute;inset:0;z-index:4;background:radial-gradient(ellipse 42% 22% at 26% 28%,rgba(220,230,225,.7),transparent),radial-gradient(ellipse 48% 24% at 76% 18%,rgba(220,230,225,.55),transparent);filter:blur(20px);mix-blend-mode:screen;opacity:.28;animation:sceneFog 42s linear infinite alternate}
+@keyframes sceneFog{from{transform:translateX(-4%)}to{transform:translateX(4%)}}
+#arena .scene .fg{position:absolute;left:0;right:0;bottom:0;height:16%;z-index:6;background:url(bg/sea.png) bottom / auto 170% repeat-x;filter:blur(3px) brightness(.72) saturate(.95);opacity:.9;pointer-events:none}
+#arena .scene .tilt{position:absolute;inset:0;z-index:5;pointer-events:none;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+#arena .scene .tilt.top{mask-image:linear-gradient(to bottom,#000 0%,transparent 28%);-webkit-mask-image:linear-gradient(to bottom,#000 0%,transparent 28%)}
+#arena .scene .tilt.bot{mask-image:linear-gradient(to top,#000 0%,transparent 24%);-webkit-mask-image:linear-gradient(to top,#000 0%,transparent 24%);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#arena .scene .motes{position:absolute;inset:0;z-index:7;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen;opacity:.8}
+#arena .scene .vignette{position:absolute;inset:0;z-index:8;background:radial-gradient(ellipse at center,transparent 52%,rgba(2,12,22,.68) 100%);pointer-events:none}
+#arena svg.gnd .gs{fill:rgba(4,14,24,.32);stroke:rgba(4,14,24,.4);stroke-width:1}
+#arena svg.gnd .gs.act{stroke:var(--ink);stroke-width:3.5;fill:rgba(4,14,24,.45)}
+#arena svg.gnd .gs.tgt{stroke:var(--ink);stroke-width:3;fill:rgba(4,14,24,.45)}
+#arena svg.gnd .gs.dead{fill:rgba(4,14,24,.2)}
+@media(prefers-reduced-motion:reduce){#arena .scene .shaft,#arena .scene .fog{animation:none}}
+@media(max-width:640px){#arena .scene .shaft{width:7%}#arena .scene .shaft.s3{width:9%}#arena .scene .tilt{backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}}
+
+#arena .scene .shimmer{position:absolute;left:0;right:0;top:58%;bottom:0;z-index:2;background:repeating-linear-gradient(to bottom,rgba(255,255,255,.12) 0 1px,transparent 1px 9px);mix-blend-mode:screen;opacity:.26;mask-image:linear-gradient(to bottom,transparent,#000 16%,#000 82%,transparent);-webkit-mask-image:linear-gradient(to bottom,transparent,#000 16%,#000 82%,transparent);animation:sceneShimmer 10s linear infinite;pointer-events:none}
+@keyframes sceneShimmer{from{transform:translateY(0)}to{transform:translateY(9px)}}
+#arena .scene .rock{position:absolute;bottom:-6%;z-index:6;pointer-events:none;background:linear-gradient(to top,#041820,#0b2d3a);filter:blur(4px) brightness(.8);opacity:.85}
+#arena .scene .rock.l{left:-8%;width:32%;height:26%;clip-path:polygon(0 100%,0 34%,12% 18%,26% 32%,42% 10%,58% 34%,74% 20%,90% 40%,100% 32%,100% 100%)}
+#arena .scene .rock.r{right:-10%;width:34%;height:24%;clip-path:polygon(0 32%,14% 18%,30% 38%,46% 12%,62% 34%,78% 22%,92% 40%,100% 24%,100% 100%,0 100%)}
+#arena .sp .refl{position:absolute;bottom:0;left:50%;z-index:-1;pointer-events:none;transform:translateX(-50%) scaleY(-.6);transform-origin:bottom center;opacity:.4;filter:blur(1.2px) brightness(.65) saturate(.85);mask-image:linear-gradient(to bottom,rgba(0,0,0,.55),transparent 85%);-webkit-mask-image:linear-gradient(to bottom,rgba(0,0,0,.55),transparent 85%)}
+#arena .sp.dead .refl{display:none}
+#arena .sp.inv .refl{opacity:.07}
+@media(prefers-reduced-motion:reduce){#arena .scene .shimmer{animation:none}}
+
+#arena .scene .sun{position:absolute;left:74%;top:15%;width:9%;aspect-ratio:1;transform:translate(-50%,-50%);z-index:3;border-radius:50%;background:radial-gradient(circle,#fff9e3 0 20%,rgba(255,229,164,.9) 34%,rgba(255,198,102,0) 72%);filter:blur(2px);mix-blend-mode:screen;opacity:.95;pointer-events:none}
+#arena .scene .sunpath{position:absolute;left:66%;right:18%;top:56%;bottom:0;z-index:3;background:linear-gradient(to right,transparent,rgba(255,232,176,.42),transparent);filter:blur(14px);mix-blend-mode:screen;opacity:.55;mask-image:linear-gradient(to bottom,transparent,#000 18%,#000 78%,transparent);-webkit-mask-image:linear-gradient(to bottom,transparent,#000 18%,#000 78%,transparent);pointer-events:none}
+#arena .scene .glints{position:absolute;left:0;right:0;top:58%;bottom:0;z-index:3;background-image:radial-gradient(circle,rgba(255,248,210,.8) 0 1px,transparent 2px);background-size:47px 23px;mix-blend-mode:screen;opacity:.34;mask-image:linear-gradient(to bottom,transparent,#000 26%,#000 78%,transparent);-webkit-mask-image:linear-gradient(to bottom,transparent,#000 26%,#000 78%,transparent);animation:sceneGlints 8s linear infinite;pointer-events:none}
+@keyframes sceneGlints{from{background-position:0 0}to{background-position:47px -23px}}
+#arena .sp:not(.dead) .fig{filter:drop-shadow(2px 0 0 rgba(255,226,170,.45)) drop-shadow(-2px 0 0 rgba(40,150,180,.38))}
+@media(prefers-reduced-motion:reduce){#arena .scene .glints{animation:none}}
