@@ -68,6 +68,52 @@ PROP.Minion=PROP.Skeleton;
 const KNIGHT_GIF='data:image/gif;base64,R0lGODlhKAAkAIEAAAAAAP//AP///wAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJMgABACwAAAAAKAAkAAAI5wADCBwoEIDBgwgTKjxIUIAAghADLJxIseHDiAMpJnQ40SLGjBoPclzo8aPEkAZHKiz5EWVKAR0HOjR5cqLDmzhhMpR5sSXFnDkRssToEoDKhEMjFj0qlGfBoguZ7hQ4syZUhFINlnwJFOjVrUa7eoUKduzYomWDhsX51elJs2rRuuV6k27WinPDarx79eVenX2jqj3rkqBCuGzJgsQ6uLFYnIYBPEVcd+3jqk8nO64sV6nlkYRR0rQbV7HPy4FpPg0cczTr1qpXS469eDZtq7dl5w4AOXfv279pB4+N2XdP47upHo8YEAAh+QQJMgABACwAAAAAKAAkAIEAAAD//wD///8AAAAI4AADCBxIsKDBgwgTKlzIUCGAhxAjSpwIkaAAAQ4patRoEWPCjRIvchx4MSPIhyIpdjR5MuXElR9PohQwUmDJmBov6txJsyJJjwhB8uQZEWZQmQBcSjR6EGnSni9/CnSaE+pSqQGoUlRaFOvMoUO1wvwKdqdYr0/NptV51qZHsinDUh27Ni7RuWjlynVKl2tIq1on+o04ODDcnnuREhR8N7HMxX/V6i3LE/LUuogbU95pOSvmw20Lgv6M9+hmwxlPB2YIsqHnh6w3uu7qmrPrALZr67yNe/ftm7yB/wY6XGFAADs=';
 const MAGE_GIF='data:image/gif;base64,R0lGODlhKgAyAIEAAAAAAAAAAP///wAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJMgABACwAAAAAKgAyAAAI/wAFCBQQoKDBgwgTKlxYcCBBhhAjMnToUKLFiRQFXtyoMGNGjhc9UgQJUuRHkhhNDkQZUaVIlgddeoQZQKbMhitb2lSJU2PKnS5DAr25cahAAEiTxhzZ0WhSpQZPLpX5tCrUnjmnurRqVatPrwO5JnX4FGxCkWKRkr1ak2nFAGm5Hq2qtS7cuFXnlo2aVSHevwDsLgSMV7BfwmnPPhyMWKxiiI0dI3ybMDJXxV8RWu46ue/BzXQ7Z/4Mmi1WxqUDi15sMDVnyppd74VdULZY2ndt5+2r+7YApKR77wbeWvhw1bWNP51b2ThO1L2fR/xLVDpkvNXbSqRaWLtF7nGtMw8UPvqw7vLBe6MvTp51wYAAIfkECTIAAAAsAAAAACoAMgCBAAAAAAAA////AAAACP8AAQgcSLCgwYMIEypcyNCggIcCGkpcCDHixIsIK1bEiFEjRI4cPXoESVHkRpINTY5E6VDlSZYtXa5kKVMkzZoyBb5MiDMngJ0xe/qcOVAoTp0aMxoVEKCpU4JEoS51+rRo0oI9qWqtihToT5xbt0r1ajKs04pUx1oMitZsgLZN1coF4DbsQ7FWH86tu/Wu1rkI+QoO0FLhYL6FEx6uGzTwYrONDz6GjPWj5Ml4ARfEnDnv2s2c01bWezl0XM+GTZ/u+pmgarxeBb7++5W069l2Ww/Endsgb7N+b//WGnz3cOJMCRs/fja57+NIHQ+PvlBwTeoMrQ/V/bzmYduK38oM/M59+W/wz4ejBxAQADs=';
 const SPRITES={Knight:{u:KNIGHT_GIF,w:40},Mage:{u:MAGE_GIF,w:42}};
+/* status badges: the small icons in the top-right corner of each model. The name is the tooltip/accessible label. */
+const STATUS_ICON={
+  perma:['status/skill-permanent-buff.png','Permanent buff'],
+  frozen:['status/frozen.png','Frozen'],
+  poison:['status/poison.png','Poison'],
+  extra:['status/extra-roll.png','Extra roll'],
+  healing:['status/healing.png','Healing'],
+  stun:['status/stun.png','Stun'],
+  buff:['status/buff.png','Buff'],
+  debuff:['status/debuff.png','Debuff'],
+  defdown:['status/defence-debuff.png','Defence debuff'],
+  defup:['status/defence-buff.png','Defence buff']
+};
+function statusHtml(u){
+ if(!u||!u.alive)return '';
+ const m=new Map(),add=(k,n)=>{const a=m.get(k)||[];if(!a.includes(n))a.push(n);m.set(k,a)};
+ if(u.frozen>0)add('frozen','Frozen'+(u.frozen>1?' ('+u.frozen+' turns)':''));
+ else if(u.stun>0)add('stun','Stunned'+(u.stun>1?' ('+u.stun+' turns)':''));
+ if(u.poison>0)add('poison','Poisoned'+(u.poison>1?' ('+u.poison+' turns)':''));
+ if(u.doll)add('debuff','Transformed');
+ if(u.sil&&u.sil.n>0){const sn=H[u.hero]&&H[u.hero].s&&H[u.hero].s[u.sil.i]?H[u.hero].s[u.sil.i][0]:'';add('debuff','Silenced'+(sn?' ('+sn+')':'')+(u.sil.n>1?' ('+u.sil.n+' turns)':''))}
+ if(u.halfT>0)add('debuff','Damage halved'+(u.halfT>1?' ('+u.halfT+' turns)':''));
+ if(u.capT>0)add('debuff','Damage capped'+(u.capT>1?' ('+u.capT+' turns)':''));
+ if(u.intim>0)add('defdown','Intimidated'+(u.intim>1?' ('+u.intim+' turns)':''));
+ if(u.boosts&&u.boosts.length)add('buff','+'+u.boosts.reduce((n,b)=>n+(+b.v||0),0)+' damage ('+Math.max(...u.boosts.map(b=>b.t|0))+' turns)');
+ if(u.nextDouble)add('buff','Acts twice next turn');
+ if(u.extra>0)add('buff','Extra action'+(u.extra>1?' ×'+u.extra:''));
+ if(u.moon>0)add('buff','Invisible ('+u.moon+' turn'+(u.moon>1?'s':'')+')');
+ if(u.hero==='Hunter'&&u.fire>0)add('buff','On fire ×'+(1+u.fire));
+ if(u.hero==='Pixie'&&u.nimble)add('buff','Nimble');
+ if(u.prot>0)add('defup','Protected'+(u.prot>1?' ×'+u.prot:''));
+ if(u.meloT>0)add('defup','Less damage'+(u.meloT>1?' ('+u.meloT+' turns)':''));
+ if(u.bait>0)add('defup','Bait'+(u.bait>1?' ('+u.bait+' turns)':''));
+ if(u.clean>0)add('defup','Ailment-proof'+(u.clean>1?' ('+u.clean+' turns)':''));
+ if(u.nirv>0)add('defup','Nirvana'+(u.nirv>1?' ('+u.nirv+' turns)':''));
+ if(u.beacon&&u.beacon.length)add('healing','Beacon ('+(u.beacon[0]||0)+'/turn)');
+ if(typeof G!=='undefined'&&G&&G.units.some(x=>x!==u&&x.alive&&x.team===u.team&&x.hero==='Priest'))add('healing','Healing aura');
+ if(u.triple>0)add('extra','Triple roll'+(u.triple>1?' ('+u.triple+' attacks)':''));
+ if(u.hero==='Thief'&&u.fast)add('extra','Extra roll');
+ if(u.hero==='Rogue'&&u.kills>0)add('perma','Bloodsport +'+2*u.kills);
+ if(u.hero==='Pirate'&&u.sd>0)add('perma','Sea Dog +'+u.sd);
+ if(u.hero==='Berserker'&&u.rage>0)add('perma','Rage +'+u.rage);
+ if(u.hero==='Cleric'&&u.assists>0)add('perma','Halo');
+ if(u.perm)add('perma','Permanent');
+ return [...m].map(([k,a])=>{const [src,label]=STATUS_ICON[k],detail=a.join(' · '),title=detail.toLowerCase().includes(label.toLowerCase())?detail:label+': '+detail;return `<span class="st ${k}" data-status="${k}" title="${esc(title)}" aria-label="${esc(title)}"><img src="${src}" alt="${esc(label)}" width="18" height="18" draggable="false"></span>`}).join('');
+}
 const fig=k=>SPRITES[k]?`<img class="fig" src="${SPRITES[k].u}" alt="${k}" style="--iw:${SPRITES[k].w}">`:`<svg class="fig" viewBox="0 -8 32 48">${FIG}${PROP[k]||''}</svg>`;
 /* compact hexagonal arena: flat-top hexes in axial coordinates, radius 2 (19 hexes) for 2v2 and radius 3 (37 hexes) for bigger teams and Free-for-all */
 const hd=(a,b)=>{const dq=a[0]-b[0],dr=a[1]-b[1];return(Math.abs(dq)+Math.abs(dr)+Math.abs(dq+dr))/2};
@@ -102,7 +148,7 @@ function layoutStage(){const a=$('#arena');if(!G||!G.lay||!a||!a.querySelector('
  for(const id in L.ctr){const[x,y,dk]=L.ctr[id],w=a.querySelector(`.cell[data-cid="${id}"]`);if(!w)continue;w.style.left=x+'px';w.style.top=y+'px';w.style.setProperty('--k',dk);w.style.zIndex=Math.round(y);const s=w.firstElementChild;s.classList.toggle('l',x<W/2);s.classList.toggle('r',x>=W/2)}
  updateStage()}
 function dungeonBg(W,H,fl){return`<line x1="0" x2="${W}" y1="${fl}" y2="${fl}" stroke="currentColor" stroke-opacity=".35" stroke-width="1"/>`}
-function buildStage(){const sp=u=>`<div class="cell" data-cid="${u.id}"><div class="sp ${u.team}" data-id="${u.id}" onclick="clickCard(${u.id})"><div class=tg>${u.hero}</div><div class=sb><i></i></div>${fig(u.hero)}</div></div>`;
+function buildStage(){const sp=u=>`<div class="cell" data-cid="${u.id}"><div class="sp ${u.team}" data-id="${u.id}" onclick="clickCard(${u.id})"><div class=tg>${u.hero}</div><div class=sb><i></i></div>${fig(u.hero)}<div class=stx></div></div></div>`;
  planLayout();$('#arena').innerHTML='<svg class="bg"></svg><svg class="gnd"></svg><div class=bn></div>'+G.units.map(sp).join('');layoutStage();
  const cl=$('#game .cols');cl.innerHTML=G.teams.map(t=>`<div class="team" id="t${t}"></div>`).join('');cl.classList.toggle('many',G.teams.length>2)}
 window.addEventListener('resize',()=>{if(G&&!$('#game').hidden)layoutStage()});
@@ -114,7 +160,7 @@ function stageAct(u,a,t){const b=$('#arena .bn');if(b){b.textContent=a.n;anim(b,
  if(att&&e&&L.ctr[u.id]&&L.ctr[t.id]){const[x1,y1]=L.ctr[u.id],[x2,y2]=L.ctr[t.id];e.style.setProperty('--lx',((x2-x1)*.6/L.k)+'px');e.style.setProperty('--ly',((y2-y1)*.6/L.k)+'px');anim(e,'lunge')}else anim(e,att?'lunge':'cast')}
 function updateStage(){if(!$('#arena .sp'))return;const w=winner();G.units.forEach(u=>{const e=spr(u);if(u.gone){if(e){e.closest('.cell').remove();layoutStage();return}return}if(!e)return;
  const tg=G.sel&&!G.busy&&G.cur&&targets(G.sel,G.cur).includes(u)&&!(G.pk||[]).includes(u);
- e.classList.toggle('dead',!u.alive);e.classList.toggle('inv',u.moon>0);{const cw=(G.mode=='king'&&u.king)||(G.mode=='crown'&&G.crown===u.id);let c=e.querySelector('.crwn');if(cw&&!c){c=document.createElement('i');c.className='crwn';c.innerHTML=ico('crown');e.appendChild(c)}else if(!cw&&c)c.remove()}e.classList.toggle('act',G.cur===u&&!G.busy&&!w);e.classList.toggle('tgt',!!tg);{const gs=$(`#arena .gs[data-s="${u.id}"]`);if(gs){gs.classList.toggle('act',G.cur===u&&!G.busy&&!w);gs.classList.toggle('tgt',!!tg);gs.classList.toggle('dead',!u.alive)}}e.querySelector('.sb i').style.width=100*u.hp/u.maxhp+'%'})}
+ e.classList.toggle('dead',!u.alive);e.classList.toggle('inv',u.moon>0);{const cw=(G.mode=='king'&&u.king)||(G.mode=='crown'&&G.crown===u.id);let c=e.querySelector('.crwn');if(cw&&!c){c=document.createElement('i');c.className='crwn';c.innerHTML=ico('crown');e.appendChild(c)}else if(!cw&&c)c.remove()}e.classList.toggle('act',G.cur===u&&!G.busy&&!w);e.classList.toggle('tgt',!!tg);{const gs=$(`#arena .gs[data-s="${u.id}"]`);if(gs){gs.classList.toggle('act',G.cur===u&&!G.busy&&!w);gs.classList.toggle('tgt',!!tg);gs.classList.toggle('dead',!u.alive)}}e.querySelector('.sb i').style.width=100*u.hp/u.maxhp+'%';const sx=e.querySelector('.stx');if(sx)sx.innerHTML=statusHtml(u)})}
 function notice(title,text,ms=1900){if(window.FF)return Promise.resolve();return new Promise(res=>{const e0=EP;SFX.play('notice');const n=$('#notice');n.innerHTML=`<div class=nt>${title}</div><div>${text}</div><div class=hint>Click to continue</div>`;n.classList.remove('out');n.hidden=false;let done=false;
  const end=()=>{if(done)return;done=true;n.classList.add('out');setTimeout(()=>{n.hidden=true;n.classList.remove('out');if(e0===EP)res()},250)};n.onclick=end;setTimeout(end,ms)})}
 const SFX=(()=>{let ctx,m,on=true;try{on=localStorage.getItem('sfx')!=='off'}catch(e){}
