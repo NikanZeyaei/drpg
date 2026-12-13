@@ -67,7 +67,7 @@ PROP.Minion=PROP.Skeleton;
 /* Knight and Mage use supplied animated pixel sprites (cropped, 2 frames each); every other hero keeps its SVG figure */
 const KNIGHT_GIF='data:image/gif;base64,R0lGODlhKAAkAIEAAAAAAP//AP///wAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJMgABACwAAAAAKAAkAAAI5wADCBwoEIDBgwgTKjxIUIAAghADLJxIseHDiAMpJnQ40SLGjBoPclzo8aPEkAZHKiz5EWVKAR0HOjR5cqLDmzhhMpR5sSXFnDkRssToEoDKhEMjFj0qlGfBoguZ7hQ4syZUhFINlnwJFOjVrUa7eoUKduzYomWDhsX51elJs2rRuuV6k27WinPDarx79eVenX2jqj3rkqBCuGzJgsQ6uLFYnIYBPEVcd+3jqk8nO64sV6nlkYRR0rQbV7HPy4FpPg0cczTr1qpXS469eDZtq7dl5w4AOXfv279pB4+N2XdP47upHo8YEAAh+QQJMgABACwAAAAAKAAkAIEAAAD//wD///8AAAAI4AADCBxIsKDBgwgTKlzIUCGAhxAjSpwIkaAAAQ4patRoEWPCjRIvchx4MSPIhyIpdjR5MuXElR9PohQwUmDJmBov6txJsyJJjwhB8uQZEWZQmQBcSjR6EGnSni9/CnSaE+pSqQGoUlRaFOvMoUO1wvwKdqdYr0/NptV51qZHsinDUh27Ni7RuWjlynVKl2tIq1on+o04ODDcnnuREhR8N7HMxX/V6i3LE/LUuogbU95pOSvmw20Lgv6M9+hmwxlPB2YIsqHnh6w3uu7qmrPrALZr67yNe/ftm7yB/wY6XGFAADs=';
 const MAGE_GIF='data:image/gif;base64,R0lGODlhKgAyAIEAAAAAAAAAAP///wAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJMgABACwAAAAAKgAyAAAI/wAFCBQQoKDBgwgTKlxYcCBBhhAjMnToUKLFiRQFXtyoMGNGjhc9UgQJUuRHkhhNDkQZUaVIlgddeoQZQKbMhitb2lSJU2PKnS5DAr25cahAAEiTxhzZ0WhSpQZPLpX5tCrUnjmnurRqVatPrwO5JnX4FGxCkWKRkr1ak2nFAGm5Hq2qtS7cuFXnlo2aVSHevwDsLgSMV7BfwmnPPhyMWKxiiI0dI3ybMDJXxV8RWu46ue/BzXQ7Z/4Mmi1WxqUDi15sMDVnyppd74VdULZY2ndt5+2r+7YApKR77wbeWvhw1bWNP51b2ThO1L2fR/xLVDpkvNXbSqRaWLtF7nGtMw8UPvqw7vLBe6MvTp51wYAAIfkECTIAAAAsAAAAACoAMgCBAAAAAAAA////AAAACP8AAQgcSLCgwYMIEypcyNCggIcCGkpcCDHixIsIK1bEiFEjRI4cPXoESVHkRpINTY5E6VDlSZYtXa5kKVMkzZoyBb5MiDMngJ0xe/qcOVAoTp0aMxoVEKCpU4JEoS51+rRo0oI9qWqtihToT5xbt0r1ajKs04pUx1oMitZsgLZN1coF4DbsQ7FWH86tu/Wu1rkI+QoO0FLhYL6FEx6uGzTwYrONDz6GjPWj5Ml4ARfEnDnv2s2c01bWezl0XM+GTZ/u+pmgarxeBb7++5W069l2Ww/Endsgb7N+b//WGnz3cOJMCRs/fja57+NIHQ+PvlBwTeoMrQ/V/bzmYduK38oM/M59+W/wz4ejBxAQADs=';
-const SPRITES={Knight:{u:KNIGHT_GIF,w:40},Mage:{u:MAGE_GIF,w:42}};
+const SPRITES={Knight:{u:'heroes/knight.png',w:40,h:48},Mage:{u:MAGE_GIF,w:42},Witch:{u:'heroes/witch.png',w:40,h:48},Sage:{u:'heroes/sage.png',w:40,h:48},Priest:{u:'heroes/priest.png',w:40,h:48},Monk:{u:'heroes/monk.png',w:40,h:48},Gambler:{u:'heroes/gambler.png',w:40,h:48}};
 /* status badges: the small icons in the top-right corner of each model. The name is the tooltip/accessible label. */
 const STATUS_ICON={
   perma:['status/skill-permanent-buff.png','Permanent buff'],
@@ -114,7 +114,7 @@ function statusHtml(u){
  if(u.perm)add('perma','Permanent');
  return [...m].map(([k,a])=>{const [src,label]=STATUS_ICON[k],detail=a.join(' · '),title=detail.toLowerCase().includes(label.toLowerCase())?detail:label+': '+detail;return `<span class="st ${k}" data-status="${k}" title="${esc(title)}" aria-label="${esc(title)}"><img src="${src}" alt="${esc(label)}" width="18" height="18" draggable="false"></span>`}).join('');
 }
-const fig=k=>SPRITES[k]?`<img class="fig" src="${SPRITES[k].u}" alt="${k}" style="--iw:${SPRITES[k].w}">`:`<svg class="fig" viewBox="0 -8 32 48">${FIG}${PROP[k]||''}</svg>`;
+const fig=k=>SPRITES[k]?`<img class="fig" src="${SPRITES[k].u}" alt="${k}" style="--iw:${SPRITES[k].w}"${SPRITES[k].h?` width="${SPRITES[k].w}" height="${SPRITES[k].h}"`:''}>`:`<svg class="fig" viewBox="0 -8 32 48">${FIG}${PROP[k]||''}</svg>`;
 /* compact hexagonal arena: flat-top hexes in axial coordinates, radius 2 (19 hexes) for 2v2 and radius 3 (37 hexes) for bigger teams and Free-for-all */
 const hd=(a,b)=>{const dq=a[0]-b[0],dr=a[1]-b[1];return(Math.abs(dq)+Math.abs(dr)+Math.abs(dq+dr))/2};
 function freeNear(p){return p}
@@ -124,13 +124,14 @@ function planLayout(){const T=G.teams;G.lay={pos:{},ctr:{},k:1,teams:T.slice()}}
 const WATER=[],isWater=()=>false;
 function teamLine(t){const us=G.units.filter(u=>u.team==t&&!u.gone);return[...us.filter(u=>u.minion),...us.filter(u=>!u.minion)]}
 function layoutStage(){const a=$('#arena');if(!G||!G.lay||!a||!a.querySelector('svg.bg'))return;const L=G.lay,W=a.clientWidth||640,T=G.teams,two=T.length<=2;
- const narrow=two&&W<560,rowsN=narrow?Math.ceil(Math.max(1,...T.map(t=>teamLine(t).length))/2):0,H=Math.round(narrow?Math.max(200,46+(rowsN-1)*84+54):two?Math.max(190,Math.min(250,W*.3)):Math.max(250,Math.min(440,W*.58))),k=Math.min(1,Math.max(.62,W/760)),floor=narrow?6:H*(two?.44:.5);
- a.style.height=H+'px';L.k=k;L.ctr={};
+ const narrow=two&&W<560,maxN=Math.max(1,...T.map(t=>teamLine(t).length));
+ const H=Math.round(narrow?Math.max(300,180+(maxN-1)*80):two?Math.max(230,Math.min(300,W*.34)):Math.max(260,Math.min(460,W*.6))),k=Math.min(1,Math.max(.62,W/760));
+ a.style.height=H+'px';a.classList.toggle('narrow',narrow);L.k=k;L.ctr={};
  const anchors=two?[[.5,-1],[.5,1]]:[[.5,-1],[.5,1],[.5,0],[.5,0]];
  T.forEach((t,i)=>{const line=teamLine(t),n=line.length;if(!n)return;
-  if(narrow&&n>=3){/* phones: two columns per team and as many rows as needed, so every hero stays full size and easy to tap */
-   const dir2=i==0?-1:1,cg=Math.min(78,(W*.5-14)/2);
-   line.forEach((u,j)=>{const col=j%2,row=Math.floor(j/2),x=W/2+dir2*(12+cg*(col+.5)),y=46+row*84;L.pos[u.id]=[x,y];L.ctr[u.id]=[x,y,1]});return}
+  if(narrow){/* phones: one vertical column per team, feet on the sea */
+   const dir=i==0?-1:1,x=W/2+dir*W*.19,top=H*.36,gap=n>1?Math.min(82,(H-top-52)/(n-1)):0;
+   line.forEach((u,j)=>{const y=top+j*gap;L.pos[u.id]=[x,y];L.ctr[u.id]=[x,y,1]});return}
   let sx,dir,by;
   if(two){dir=i==0?-1:1;sx=.5+dir*.075;by=.62}
   else{const sp=[[.5,-1,.7],[.5,1,.7],[.5,0,.57],[.5,0,.83]][i]||[.5,0,.7];dir=sp[1];sx=sp[1]?.5+sp[1]*.09:.5;by=sp[2]}
@@ -141,15 +142,14 @@ function layoutStage(){const a=$('#arena');if(!G||!G.lay||!a||!a.querySelector('
    if(stag&&j%2){y-=18*k;}
    const dk=k*(stag&&j%2?.92:1);L.pos[u.id]=[x,y];L.ctr[u.id]=[x,y,dk]})});
  let sv='';
- for(const id in L.ctr){const[x,y,dk]=L.ctr[id],u=G.units[id];sv+=`<ellipse class="gs ${u.team}" data-s="${id}" cx="${x.toFixed(1)}" cy="${(y+30*dk).toFixed(1)}" rx="${(34*dk).toFixed(1)}" ry="${(9*dk).toFixed(1)}"/>`}
+ for(const id in L.ctr){const[x,y,dk]=L.ctr[id],u=G.units[id],cel=a.querySelector(`.cell[data-cid="${id}"]`),spn=cel&&cel.firstElementChild,gy=y+((spn?spn.offsetHeight:60)/2)*dk-2*dk;sv+=`<ellipse class="gs ${u.team}" data-s="${id}" cx="${x.toFixed(1)}" cy="${gy.toFixed(1)}" rx="${(34*dk).toFixed(1)}" ry="${(9*dk).toFixed(1)}"/>`}
  a.querySelector('svg.gnd').innerHTML=sv;
- a.querySelector('svg.bg').innerHTML=dungeonBg(W,H,floor);
 
  for(const id in L.ctr){const[x,y,dk]=L.ctr[id],w=a.querySelector(`.cell[data-cid="${id}"]`);if(!w)continue;w.style.left=x+'px';w.style.top=y+'px';w.style.setProperty('--k',dk);w.style.zIndex=Math.round(y);const s=w.firstElementChild;s.classList.toggle('l',x<W/2);s.classList.toggle('r',x>=W/2)}
  updateStage()}
 function dungeonBg(W,H,fl){return ''}
 function sceneHtml(){return `<div class="scene" aria-hidden="true">
- <div class="world"><div class="sky"></div><div class="sea"></div><div class="bloom"></div><div class="shimmer"></div>
+ <div class="world"><div class="sky"></div><div class="sea"></div><div class="clouds"><i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i><i class="cloud c4"></i><i class="cloud c5"></i></div><div class="bloom"></div><div class="shimmer"></div>
   <div class="tint"></div><div class="glow"></div><div class="sun"></div><div class="sunpath"></div><div class="glints"></div>
   <div class="shaft s1"></div><div class="shaft s2"></div><div class="shaft s3"></div>
   <div class="fog"></div></div>

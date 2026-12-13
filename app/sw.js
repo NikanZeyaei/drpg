@@ -1,9 +1,10 @@
 /* DRPG service worker. The next line is rewritten by build.py on every build, which is how browsers notice a new version. */
-const V='2bebcab790';
+const V='dffd883307';
 const CACHE='drpg-'+V;
 const CORE=['./','index.html','styles.css','logo.svg','engine.js','ui.js','friends.js','fade.js','version.js','config.js','net.js','pwa.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/favicon-32.png',
   'status/skill-permanent-buff.png','status/frozen.png','status/poison.png','status/extra-roll.png','status/healing.png','status/stun.png','status/buff.png','status/debuff.png','status/defence-debuff.png','status/defence-buff.png',
-  'bg/sky.png','bg/sea.png'];
+  'bg/sky.png','bg/sea.png','bg/sea-water.png','bg/cloud1.png','bg/cloud2.png','bg/cloud3.png','bg/cloud4.png','bg/cloud5.png','bg/cloud6.png','bg/cloud7.png',
+  'heroes/knight.png','heroes/witch.png','heroes/sage.png','heroes/priest.png','heroes/monk.png','heroes/gambler.png'];
 const OPTIONAL=['Redaction35-Regular.woff2','Redaction35-Regular.otf'];   // your font files, if they sit next to index.html
 
 self.addEventListener('install',e=>{e.waitUntil((async()=>{
