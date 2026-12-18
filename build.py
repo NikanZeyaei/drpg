@@ -58,7 +58,7 @@ export const RULES_VERSION='{rules}';
 export function createEngine(host){{
 const {{{host}}}=host;
 {body}
-return{{newGame,advance,ruleStep,corePick,clickCard,upg,winner,summarize,seedRng,acts,targets,getG:()=>G}};
+return{{newGame,advance,ruleStep,corePick,clickCard,upg,winner,summarize,seedRng,acts:actionsOf,targets:targetsOf,getG:()=>game}};
 }}
 """
 write(os.path.join(root, 'supabase', 'functions', 'verify-match', 'engine.mjs'), mod)

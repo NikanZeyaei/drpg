@@ -1376,8 +1376,8 @@ function mpMsg(m) {
         MP.q.push(m);
     }
     else if (m.t == 'chat') {
-        if (!MP.hist && !MP.ff && G && G.units[m.id])
-            say(G.units[m.id], m.text);
+        if (!MP.hist && !MP.ff && game && game.units[m.id])
+            say(game.units[m.id], m.text);
     }
     else if (m.t == 'leave') {
         if (m.c == MP.id)
@@ -1389,7 +1389,7 @@ function mpMsg(m) {
             notice('Room closed', 'The host left the room.', 3000);
             return;
         }
-        if (MP.started && G && !MP.ended && !MP.ff)
+        if (MP.started && game && !MP.ended && !MP.ff)
             log(`<b>${esc(nmOf(m.c))}</b> left the match`);
         if (lobby())
             buildSetup();
@@ -1517,13 +1517,13 @@ function mpCan() {
 /* ---- profile popup: a player's public summary, sent along with their hello ---- */
 function mpProfile(c) {
     const p = MP.pf[c], nm = nmOf(c), r = seatOf(c) ||
-        (MP.started && G
+        (MP.started && game
             ? (() => {
-                const u = G.units.find((x) => !x.minion && MP.ctl[x.id] === c);
+                const u = game.units.find((x) => !x.minion && MP.ctl[x.id] === c);
                 return u ? u.team : '';
             })()
             : ''), live = mpLive(c) || c === MP.id, tile = (l, v) => `<div class=pt><b>${v}</b><span>${l}</span></div>`;
-    let h = `<div class=pfhead><div class=pfav>${p && H[p.avatar] ? sprite(p.avatar) : ''}</div><div><h1 style="margin:0">${esc(nm)}${c === MP.id ? ' (you)' : ''}</h1><div class=st>${esc((p && p.tagline) || '')}</div><div class=st>${live ? '● Connected' : '○ Offline'}${r ? ' · Team ' + esc(String(r)[0]) : ''}${c === MP.hostId ? ' · host' : ''}</div></div></div>`;
+    let h = `<div class=pfhead><div class=pfav>${p && HEROES[p.avatar] ? sprite(p.avatar) : ''}</div><div><h1 style="margin:0">${esc(nm)}${c === MP.id ? ' (you)' : ''}</h1><div class=st>${esc((p && p.tagline) || '')}</div><div class=st>${live ? '● Connected' : '○ Offline'}${r ? ' · Team ' + esc(String(r)[0]) : ''}${c === MP.hostId ? ' · host' : ''}</div></div></div>`;
     if (p) {
         const kd = (p.deaths ? p.kills / p.deaths : p.kills).toFixed(2);
         h += `<div class=ptiles style="margin-top:12px">${tile('Matches', p.played)}${tile('Wins', p.wins)}${tile('Win rate', p.played ? Math.round((100 * p.wins) / p.played) + '%' : '-')}${tile('K/D', kd)}${tile('Assists', p.assists)}${tile('MVPs', p.mvps)}${tile('Online matches', p.op)}${tile('Online wins', p.ow)}${tile('Favourite hero', esc(p.fav || '-'))}</div>`;
@@ -1550,16 +1550,16 @@ function mpProfile(c) {
         });
 }
 function mpProfileUnit(id) {
-    const u = G && G.units[id];
+    const u = game && game.units[id];
     const c = u && ctlU(u);
     if (c)
         mpProfile(c);
 }
 const mpPlayers = (t) => {
     const out = [];
-    if (!G)
+    if (!game)
         return out;
-    for (const u of G.units) {
+    for (const u of game.units) {
         if (u.minion || u.team !== t)
             continue;
         const c = MP.ctl[u.id];
@@ -1570,16 +1570,16 @@ const mpPlayers = (t) => {
 };
 /* ---- turn timer: if the player whose turn it is does nothing, a shared 'to' message skips the turn on every client ---- */
 const mpLimit = () => {
-    if (!MP.limit || !G || !G.cur)
+    if (!MP.limit || !game || !game.cur)
         return 0;
-    const c = ctlU(G.cur);
+    const c = ctlU(game.cur);
     return (MP.afk[c] || 0) >= 2 ? Math.min(MP.limit, 8) : MP.limit;
 };
 function mpTurnWatch() {
-    if (MP.ff || G.busy || winner() || !G.cur)
+    if (MP.ff || game.busy || winner() || !game.cur)
         return;
-    if (MP.tk !== G.tick) {
-        MP.tk = G.tick;
+    if (MP.tk !== game.tick) {
+        MP.tk = game.tick;
         MP.tt0 = Date.now();
         MP.toSent = false;
         MP.pend = false;
@@ -1590,12 +1590,12 @@ function mpTurnWatch() {
     const el = (Date.now() - MP.tt0) / 1000, live = [...new Set(Object.values(MP.seats))].sort(), rank = Math.max(0, live.indexOf(MP.id));
     if (el > lim + rank * 1.2) {
         MP.toSent = true;
-        mpSend({ t: 'to', k: G.tick, who: ctlU(G.cur) });
+        mpSend({ t: 'to', k: game.tick, who: ctlU(game.cur) });
     }
 }
 function mpTick() {
     const e = $('#mptm');
-    if (!e || !MP.started || !G || !G.cur || G.busy || winner() || MP.ff) {
+    if (!e || !MP.started || !game || !game.cur || game.busy || winner() || MP.ff) {
         if (e)
             e.textContent = '';
         return;
@@ -1633,8 +1633,8 @@ function mpBars() {
         g.textContent = MP.host ? 'Start match' : MP.rd[MP.id] ? 'Not ready' : 'Ready';
         g.disabled = MP.host ? !can.ok : false;
     }
-    if (MP.started && G) {
-        const gb = $('#mpgbar'), cu = G.cur, c = cu && ctlU(cu), mine = c === MP.id, off = c && !mpLive(c), take = off && cu && !MP.ff && (cu.team === MP.team || MP.host);
+    if (MP.started && game) {
+        const gb = $('#mpgbar'), cu = game.cur, c = cu && ctlU(cu), mine = c === MP.id, off = c && !mpLive(c), take = off && cu && !MP.ff && (cu.team === MP.team || MP.host);
         gb.hidden = false;
         const who = ['A', 'B']
             .map((t) => 'Team ' +
@@ -1764,7 +1764,7 @@ function verifiedBlock() {
                 : Load.sk.tiles(6)));
 }
 function mpTakeover() {
-    const u = G && G.cur;
+    const u = game && game.cur;
     if (!u || !MP.started)
         return;
     mpSend({ t: 'ctl', unit: u.minion ? u.owner : u.id, to: MP.id });
@@ -1869,20 +1869,20 @@ function mpBegin(m) {
 function mpAct(f, a) {
     if (!MP.on || !MP.started)
         return ORIG[f](...a);
-    const u = G && G.cur;
-    if (!u || G.busy || ctlU(u) !== MP.id || winner() || MP.ended || MP.ff || MP.pend)
+    const u = game && game.cur;
+    if (!u || game.busy || ctlU(u) !== MP.id || winner() || MP.ended || MP.ff || MP.pend)
         return;
-    if (f == 'clickCard' && !G.sel)
+    if (f == 'clickCard' && !game.sel)
         return;
     MP.pend = true;
     MP.pendAt = Date.now();
-    mpSend({ t: 'act', f, a, k: G.tick });
+    mpSend({ t: 'act', f, a, k: game.tick });
 }
 globalThis.pick = (i) => mpAct('pick', [i]);
 globalThis.clickCard = (id) => mpAct('clickCard', [id]);
 globalThis.upg = (i) => mpAct('upg', [i]);
 function mpFFcheck() {
-    if (!MP.ff || MP.hist || !G || G.busy)
+    if (!MP.ff || MP.hist || !game || game.busy)
         return;
     MP.ff = false;
     window.FF = false;
@@ -1896,7 +1896,7 @@ function mpFFcheck() {
     mpBars();
 }
 setInterval(() => {
-    if (!MP.on || !MP.started || !G)
+    if (!MP.on || !MP.started || !game)
         return;
     if (MP.pend && Date.now() - MP.pendAt > 10000)
         MP.pend = false;
@@ -1909,7 +1909,7 @@ setInterval(() => {
     /* whether a move applies, waits or is dropped is decided by ruleStep in engine.js (the server replay uses the same function) */
     const r = ruleStep(m, MP.rx, (f, a) => ORIG[f](...a));
     if (r.st == 'wait') {
-        if (!G.busy && m.t != 'ctl' && Date.now() - m.t0 > 8000) {
+        if (!game.busy && m.t != 'ctl' && Date.now() - m.t0 > 8000) {
             MP.q.shift();
             if (m.c === MP.id)
                 MP.pend = false;
@@ -1958,7 +1958,7 @@ globalThis.buildChat = function () {
         const s = $('#cwho');
         if (s) {
             [...s.options].forEach((o) => {
-                if (o.value == 'cur' || ctlU(G.units[+o.value]) !== MP.id)
+                if (o.value == 'cur' || ctlU(game.units[+o.value]) !== MP.id)
                     o.remove();
             });
             if (s.options.length)

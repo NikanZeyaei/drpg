@@ -29,8 +29,8 @@
       MP.on &&
       MP.started &&
       !MP.ended &&
-      typeof G !== 'undefined' &&
-      G &&
+      typeof game !== 'undefined' &&
+      game &&
       !winner();
     const sync = () => {
       const m = inMatch();
