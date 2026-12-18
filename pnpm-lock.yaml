@@ -172,6 +172,9 @@ importers:
       oxlint:
         specifier: ^1.98.0
         version: 1.98.0
+      simple-git-hooks:
+        specifier: ^2.14.0
+        version: 2.14.0
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -571,6 +574,10 @@ packages:
       vite-plus:
         optional: true
 
+  simple-git-hooks@2.14.0:
+    resolution: {integrity: sha512-kkTORPAuxQz2g1QUuN0J8yGWT28tjGBfPOdJ4xT7Vbeu30veKUZQIoID2qGgCDAakaQn59UeZJJ4cFGB8PVP2A==}
+    hasBin: true
+
   tinypool@2.2.0:
     resolution: {integrity: sha512-jBrmx4lYmaC9k/mgPbylxs7kBUxHtD8256up+HjLaDFfXScKJQyil+SWXSvhAtT7XHo+yTVlpB81PGmHP8oLSQ==}
     engines: {node: ^20.0.0 || >=22.0.0}
@@ -801,6 +808,8 @@ snapshots:
       '@oxlint/binding-win32-arm64-msvc': 1.98.0
       '@oxlint/binding-win32-ia32-msvc': 1.98.0
       '@oxlint/binding-win32-x64-msvc': 1.98.0
+
+  simple-git-hooks@2.14.0: {}
 
   tinypool@2.2.0: {}
 

@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.png binary
+*.woff2 binary
+
+# Compiled from src/ or written by build.py: collapsed in GitHub diffs. Edit the sources instead.
+app/*.js linguist-generated=true
+app/config.js linguist-generated=false
+supabase/functions/verify-match/engine.mjs linguist-generated=true
