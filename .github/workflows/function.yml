@@ -13,4 +13,4 @@ jobs:
       - uses: supabase/setup-cli@v1
         with: { version: latest }
       - run: supabase functions deploy verify-match --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
-        env: { SUPABASE_ACCESS_TOKEN: "${{ secrets.SUPABASE_ACCESS_TOKEN }}" }
+        env: { SUPABASE_ACCESS_TOKEN: '${{ secrets.SUPABASE_ACCESS_TOKEN }}' }

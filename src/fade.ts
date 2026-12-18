@@ -4,7 +4,8 @@
    instant switch where the API is unavailable, and respects reduced motion. */
 (function () {
   'use strict';
-  const calm = () => document.body.classList.contains('calm') ||
+  const calm = () =>
+    document.body.classList.contains('calm') ||
     matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function visible() {
@@ -20,8 +21,13 @@
     if (typeof orig !== 'function') return;
     window[name] = function () {
       const from = visible();
-      if (!from || from.id === 'game' || from.id === target || calm() ||
-          typeof document.startViewTransition !== 'function') {
+      if (
+        !from ||
+        from.id === 'game' ||
+        from.id === target ||
+        calm() ||
+        typeof document.startViewTransition !== 'function'
+      ) {
         return orig.apply(this, arguments);
       }
       const t = document.startViewTransition(() => orig.apply(this, arguments));

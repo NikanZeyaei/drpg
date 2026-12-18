@@ -4,22 +4,22 @@ A turn-based dice RPG for 2 to 10 players, as an installable web app (PWA). Loca
 
 ## What is in this folder
 
-| Folder / file | What it is |
-|---|---|
-| `app/` | **The game. Upload the contents of this folder to your web host.** |
-| `app/config.js` | Your Supabase URL and key. Yours alone: updates never overwrite it. |
-| `supabase/schema.sql` | Complete database setup for a new project. |
-| `supabase/upgrade-v3.sql` | Upgrade for a project built with the earlier versions of the game. |
-| `supabase/upgrade-v4.sql` | Adds friends, unique usernames and room invites. |
-| `supabase/functions/verify-match/` | The function that checks finished matches and records stats. |
-| `supabase/cleanup-schedule.sql` | Optional hourly cleanup of old rooms. |
-| `verify/` | Tests for the verification logic (`node verify/test-core.mjs` and the others). |
-| `build.py` | Run after editing anything in `app/` (see "Changing the game"). |
+| Folder / file                      | What it is                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------ |
+| `app/`                             | **The game. Upload the contents of this folder to your web host.**             |
+| `app/config.js`                    | Your Supabase URL and key. Yours alone: updates never overwrite it.            |
+| `supabase/schema.sql`              | Complete database setup for a new project.                                     |
+| `supabase/upgrade-v3.sql`          | Upgrade for a project built with the earlier versions of the game.             |
+| `supabase/upgrade-v4.sql`          | Adds friends, unique usernames and room invites.                               |
+| `supabase/functions/verify-match/` | The function that checks finished matches and records stats.                   |
+| `supabase/cleanup-schedule.sql`    | Optional hourly cleanup of old rooms.                                          |
+| `verify/`                          | Tests for the verification logic (`node verify/test-core.mjs` and the others). |
+| `build.py`                         | Run after editing anything in `app/` (see "Changing the game").                |
 
 ## Setting it up (in this order)
 
 1. **Database.** In the Supabase SQL Editor run `supabase/schema.sql` (new project). Upgrading an existing project? Run `supabase/upgrade-v3.sql` if you never ran it, then `supabase/upgrade-v4.sql` for friends, unique usernames and invites. The v3 upgrade replaces the seat table's open policies, so run it while nobody is mid-match.
-2. **Keys.** In `app/config.js` paste the Project URL and the *publishable* (anon) key from Project Settings > API. Never the secret key.
+2. **Keys.** In `app/config.js` paste the Project URL and the _publishable_ (anon) key from Project Settings > API. Never the secret key.
 3. **Verification function** (recommended). With the Supabase CLI: `supabase login`, `supabase link --project-ref <your-ref>`, `supabase functions deploy verify-match`. It reads its own keys from the platform; nothing to configure. Without it the game still works, but online results are only counted on the player's own device and are labelled as not verified.
 4. **Host the `app/` folder over HTTPS** (needed for install and offline): Netlify (drag the folder onto the dashboard), Cloudflare Pages, GitHub Pages or Vercel all work. Put your `Redaction35-Regular.woff2` and `.otf` font files next to `index.html`; they are not included here.
 5. **Optional cleanup.** Enable the `pg_cron` extension (Database > Extensions) and run `supabase/cleanup-schedule.sql`, or run `select drpg_cleanup();` now and then.
@@ -65,11 +65,12 @@ Tests: `node verify/test-core.mjs`, `node verify/test-replay.mjs`, `node verify/
 `cd` into this folder, then either `gh repo create drpg --private --source=. --push` (GitHub CLI), or create an empty repo on github.com and run `git init -b main && git add . && git commit -m "DRPG" && git remote add origin <repo-url> && git push -u origin main`.
 
 The workflows in `.github/workflows/`:
+
 - `ci.yml` runs the verification tests on every push and fails if you forgot `python3 build.py`.
 - `pages.yml` publishes `app/` to GitHub Pages on every push to `main`. Set Settings > Pages > Source to "GitHub Actions". Your keys reach the live site in one of two ways: commit `app/config.js` with your keys in it (they are public by design), or add the settings `SUPABASE_URL` and `SUPABASE_ANON_KEY` under Settings > Secrets and variables > Actions (as Variables or Secrets, exact names). If both settings are set they replace `config.js` on the live site; if either is missing, the committed `config.js` is published as it is. The run logs a warning when the published `config.js` has no keys. (Pages on a private repo needs a paid GitHub plan.)
 - `function.yml` (optional) redeploys `verify-match` when it changes. Needs the secret `SUPABASE_ACCESS_TOKEN` and the variable `SUPABASE_PROJECT_REF`.
 
-Never commit your Supabase *secret* key. The URL and publishable key are public by design (every visitor's browser downloads them), so they are safe in `config.js` if you would rather commit them.
+Never commit your Supabase _secret_ key. The URL and publishable key are public by design (every visitor's browser downloads them), so they are safe in `config.js` if you would rather commit them.
 
 ## Loading states
 
