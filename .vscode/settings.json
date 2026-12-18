@@ -3,9 +3,11 @@
   "editor.formatOnSave": true,
   "files.readonlyInclude": {
     "app/*.js": true,
-    "supabase/functions/verify-match/engine.mjs": true
+    "supabase/functions/verify-match/engine.mjs": true,
+    "supabase/functions/verify-match/engine.d.mts": true
   },
   "files.readonlyExclude": {
     "app/config.js": true
-  }
+  },
+  "deno.enablePaths": ["supabase/functions"]
 }

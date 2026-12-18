@@ -166,6 +166,9 @@ importers:
 
   .:
     devDependencies:
+      deno:
+        specifier: runtime:^2.9.9
+        version: runtime:2.9.9
       oxfmt:
         specifier: ^0.83.0
         version: 0.83.0
@@ -545,6 +548,69 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  deno@runtime:2.9.9:
+    resolution:
+      type: variations
+      variants:
+        - resolution:
+            archive: zip
+            bin: deno
+            integrity: sha256-CakvnHiuj2IVYxFW3VWF8DiqgfniDRhdb4p9z+kl4X8=
+            type: binary
+            url: https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-apple-darwin.zip
+          targets:
+            - cpu: arm64
+              os: darwin
+        - resolution:
+            archive: zip
+            bin: deno.exe
+            integrity: sha256-/yalYYIdIN3nKpgqadXbLfxwzsdavf32IGZvTwdtnUE=
+            type: binary
+            url: https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-pc-windows-msvc.zip
+          targets:
+            - cpu: arm64
+              os: win32
+        - resolution:
+            archive: zip
+            bin: deno
+            integrity: sha256-A4eHzvICm0yCYKv+oXu/17evLWLgI9TWKdAAaEjDbfE=
+            type: binary
+            url: https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-unknown-linux-gnu.zip
+          targets:
+            - cpu: arm64
+              os: linux
+        - resolution:
+            archive: zip
+            bin: deno
+            integrity: sha256-qbOe8fsYOes6XDdXPzlnzkO+TqDMBZLKzsepJLL55ss=
+            type: binary
+            url: https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-apple-darwin.zip
+          targets:
+            - cpu: x64
+              os: darwin
+        - resolution:
+            archive: zip
+            bin: deno.exe
+            integrity: sha256-796114D6ugK0ry3dqq5rNgwYj5fw5Dd031bgJAt66t4=
+            type: binary
+            url: https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip
+          targets:
+            - cpu: x64
+              os: win32
+            - cpu: arm64
+              os: win32
+        - resolution:
+            archive: zip
+            bin: deno
+            integrity: sha256-ltBxp+/jEE86q2ZepM/XvoJoqbDh7NtGSLAQjakd2Qk=
+            type: binary
+            url: https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip
+          targets:
+            - cpu: x64
+              os: linux
+    version: 2.9.9
+    hasBin: true
+
   oxfmt@0.83.0:
     resolution: {integrity: sha512-adO1lpcbDm74FxJyBCbVUmYGP7I2mNYk+7nph3lcKVgmRklELS3x2dXVB0Os/tVN3DxY/13bWqGaXxRcKismSA==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -762,6 +828,8 @@ snapshots:
 
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
+
+  deno@runtime:2.9.9: {}
 
   oxfmt@0.83.0:
     dependencies:

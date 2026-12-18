@@ -3,7 +3,7 @@
 // It reads the room's message log, replays the whole match with the game's own rules, and only if the log is a genuine finished match
 // does it record the result and update every player's stats (once per match). Players can never write stats themselves.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { verifyRows, MAX_ROWS } from './verify-core.mjs';
+import { verifyRows, MAX_ROWS } from './verify-core.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',

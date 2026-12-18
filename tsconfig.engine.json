@@ -1,6 +1,7 @@
 {
   // Strict check of the rules engine on its own, with the screen hooks it calls declared in
-  // src/engine-host.d.ts. No output: the main tsconfig.json compiles engine.ts.
+  // src/engine-host.d.ts, and of the API createEngine() returns
+  // (src/engine-api.check.ts). No output: the main tsconfig.json compiles engine.ts.
   "compilerOptions": {
     "target": "es2022",
     "lib": ["es2022"],
@@ -10,5 +11,10 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true
   },
-  "files": ["src/engine.ts", "src/game-types.d.ts", "src/engine-host.d.ts"]
+  "files": [
+    "src/engine.ts",
+    "src/game-types.d.ts",
+    "src/engine-host.d.ts",
+    "src/engine-api.check.ts"
+  ]
 }
