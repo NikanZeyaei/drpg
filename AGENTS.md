@@ -28,8 +28,6 @@ DRPG is a turn-based dice RPG for 2 to 10 players, shipped as an installable web
 | `verify/`                                    | Node tests for the verification logic, with recorded real matches in `verify/fixtures/`.                                     |
 | `build.py`                                   | Build: syncs SQL, runs `tsc`, stamps versions, generates `engine.mjs`.                                                       |
 
-The root `styles.css` and `Redaction35-Regular.woff2` are old copies; the live ones are in `app/`.
-
 ## Architecture notes that matter when editing
 
 - **Classic scripts, one global scope.** `src/*.ts` have no `import`/`export`. `app/index.html` loads them in order (`engine`, `ui`, `version`, `config`, `net`, `friends`, `fade`, `pwa`) and every top-level declaration is visible to every later file and to inline `onclick="…"` handlers in the HTML. TypeScript sees them the same way (one program, no modules). Do not add `import`/`export` to these files: that would turn them into modules and break the page and the engine wrapper.

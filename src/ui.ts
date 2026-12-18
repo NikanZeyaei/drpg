@@ -253,9 +253,7 @@ const HERO_PROPS: Record<string, string> = {
     '<path class=f d="M11 5h10v-9H11z"/><path d="M9 5h14"/><rect x="24" y="22" width="6" height="6"/>',
 };
 HERO_PROPS.Minion = HERO_PROPS.Skeleton;
-/* Knight and Mage use supplied animated pixel sprites (cropped, 2 frames each); every other hero keeps its SVG figure */
-const KNIGHT_GIF =
-  'data:image/gif;base64,R0lGODlhKAAkAIEAAAAAAP//AP///wAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJMgABACwAAAAAKAAkAAAI5wADCBwoEIDBgwgTKjxIUIAAghADLJxIseHDiAMpJnQ40SLGjBoPclzo8aPEkAZHKiz5EWVKAR0HOjR5cqLDmzhhMpR5sSXFnDkRssToEoDKhEMjFj0qlGfBoguZ7hQ4syZUhFINlnwJFOjVrUa7eoUKduzYomWDhsX51elJs2rRuuV6k27WinPDarx79eVenX2jqj3rkqBCuGzJgsQ6uLFYnIYBPEVcd+3jqk8nO64sV6nlkYRR0rQbV7HPy4FpPg0cczTr1qpXS469eDZtq7dl5w4AOXfv279pB4+N2XdP47upHo8YEAAh+QQJMgABACwAAAAAKAAkAIEAAAD//wD///8AAAAI4AADCBxIsKDBgwgTKlzIUCGAhxAjSpwIkaAAAQ4patRoEWPCjRIvchx4MSPIhyIpdjR5MuXElR9PohQwUmDJmBov6txJsyJJjwhB8uQZEWZQmQBcSjR6EGnSni9/CnSaE+pSqQGoUlRaFOvMoUO1wvwKdqdYr0/NptV51qZHsinDUh27Ni7RuWjlynVKl2tIq1on+o04ODDcnnuREhR8N7HMxX/V6i3LE/LUuogbU95pOSvmw20Lgv6M9+hmwxlPB2YIsqHnh6w3uu7qmrPrALZr67yNe/ftm7yB/wY6XGFAADs=';
+/* heroes with sprite art: image files, or for the Mage an animated pixel sprite (2 frames); every other hero is drawn as an SVG figure */
 const MAGE_GIF =
   'data:image/gif;base64,R0lGODlhKgAyAIEAAAAAAAAAAP///wAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJMgABACwAAAAAKgAyAAAI/wAFCBQQoKDBgwgTKlxYcCBBhhAjMnToUKLFiRQFXtyoMGNGjhc9UgQJUuRHkhhNDkQZUaVIlgddeoQZQKbMhitb2lSJU2PKnS5DAr25cahAAEiTxhzZ0WhSpQZPLpX5tCrUnjmnurRqVatPrwO5JnX4FGxCkWKRkr1ak2nFAGm5Hq2qtS7cuFXnlo2aVSHevwDsLgSMV7BfwmnPPhyMWKxiiI0dI3ybMDJXxV8RWu46ue/BzXQ7Z/4Mmi1WxqUDi15sMDVnyppd74VdULZY2ndt5+2r+7YApKR77wbeWvhw1bWNP51b2ThO1L2fR/xLVDpkvNXbSqRaWLtF7nGtMw8UPvqw7vLBe6MvTp51wYAAIfkECTIAAAAsAAAAACoAMgCBAAAAAAAA////AAAACP8AAQgcSLCgwYMIEypcyNCggIcCGkpcCDHixIsIK1bEiFEjRI4cPXoESVHkRpINTY5E6VDlSZYtXa5kKVMkzZoyBb5MiDMngJ0xe/qcOVAoTp0aMxoVEKCpU4JEoS51+rRo0oI9qWqtihToT5xbt0r1ajKs04pUx1oMitZsgLZN1coF4DbsQ7FWH86tu/Wu1rkI+QoO0FLhYL6FEx6uGzTwYrONDz6GjPWj5Ml4ARfEnDnv2s2c01bWezl0XM+GTZ/u+pmgarxeBb7++5W069l2Ww/Endsgb7N+b//WGnz3cOJMCRs/fja57+NIHQ+PvlBwTeoMrQ/V/bzmYduK38oM/M59+W/wz4ejBxAQADs=';
 const SPRITES = {
@@ -352,23 +350,12 @@ const fig = (k) =>
   SPRITES[k]
     ? `<img class="fig" src="${SPRITES[k].u}" alt="${k}" style="--iw:${SPRITES[k].w}"${SPRITES[k].h ? ` width="${SPRITES[k].w}" height="${SPRITES[k].h}"` : ''}>`
     : `<svg class="fig" viewBox="0 -8 32 48">${FIGURE_SVG}${HERO_PROPS[k] || ''}</svg>`;
-/* compact hexagonal arena: flat-top hexes in axial coordinates, radius 2 (19 hexes) for 2v2 and radius 3 (37 hexes) for bigger teams and Free-for-all */
-const hd = (a, b) => {
-  const dq = a[0] - b[0],
-    dr = a[1] - b[1];
-  return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
-};
-function freeNear(p) {
-  return p;
-}
 /* Minimal stage: no grid. Each team stands in a line facing the other.
    Positions are worked out from the living team lists every time the stage is laid out. */
 function planLayout() {
   const T = game.teams;
   game.lay = { pos: {}, ctr: {}, k: 1, teams: T.slice() };
 }
-const WATER = [],
-  isWater = () => false;
 function teamLine(t) {
   const us = game.units.filter((u) => u.team == t && !u.gone);
   return [...us.filter((u) => u.minion), ...us.filter((u) => !u.minion)];
@@ -470,9 +457,6 @@ function layoutStage() {
     s.classList.toggle('r', x >= W / 2);
   }
   updateStage();
-}
-function dungeonBg(_W, _H, _fl) {
-  return '';
 }
 function sceneHtml() {
   return `<div class="scene" aria-hidden="true">
