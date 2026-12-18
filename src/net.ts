@@ -1336,7 +1336,7 @@ function mpMsg(m: NetMessage) {
       setup.pn[it.team][it.i] = it.pn;
     }
     for (const t in m.tn) online.tn[t] = m.tn[t];
-    for (const t in m.king) setup.king[t as 'A'] = m.king[t];
+    for (const t in m.king) setup.king[t] = m.king[t];
     if (lobby()) buildSetup();
   } else if (m.t == 'ready') {
     online.rd[m.c] = !!m.v;
@@ -1415,7 +1415,7 @@ function mpSync() {
       const el = $('#name' + t);
       tn[t] = el ? el.value : online.tn[t];
       online.tn[t] = tn[t];
-      king[t] = setup.king[t as 'A'] || 0;
+      king[t] = setup.king[t] || 0;
     }
   }
   const key = JSON.stringify({ items, tn, king }),
@@ -1802,7 +1802,7 @@ function mpGo() {
       name: online.tn[t] || 'Team ' + t,
       picks: p,
       pn,
-      king: setup.king[t as 'A'] || 0,
+      king: setup.king[t] || 0,
     };
   }
   online.hostStart = 1;
@@ -1838,7 +1838,7 @@ function mpBegin(m: Extract<NetMessage, { t: 'start' }>) {
   for (const q of 'AB') {
     setup.picks[q] = n[q as 'A'].picks.slice();
     setup.pn[q] = n[q as 'A'].pn.slice();
-    setup.king[q as 'A'] = n[q as 'A'].king;
+    setup.king[q] = n[q as 'A'].king;
   }
   online.ctl = {};
   for (let i = 0; i < sz; i++) {

@@ -185,6 +185,9 @@ interface Unit {
   gone?: boolean;
 }
 
+/** A unit's numeric match stats (the scoreboard columns). */
+type StatKey = 'kills' | 'deaths' | 'assists' | 'dealt' | 'healed' | 'taken' | 'xp';
+
 /** Setup handed to newGame(). */
 interface GameConfig {
   mode: GameMode;
@@ -244,14 +247,30 @@ interface Game {
   credit?: Unit | null;
 
   /* ---- set and used only by the screen code (ui.ts) ---- */
-  lay?: any;
+  /** Where each unit stands on the stage. */
+  lay?: StageLayout;
+  /** Bar key -> width (%) it is drawn at now, so bars animate from there. */
   shown?: Record<string, number>;
-  pv?: Record<string, any>;
-  pvn?: Record<string, any>;
+  /** Bar key -> fill (0–1) at the last panel draw, and for the draw in progress. */
+  pv?: Record<string, number>;
+  pvn?: Record<string, number>;
   won?: number;
+  /** Panel state at its last draw, to skip redraws that change nothing. */
   pkey?: string;
-  ph?: any;
+  /** Timer that settles the bars after a panel draw. */
+  ph?: number;
   tab?: string;
+}
+
+/** Stage positions, worked out from the living units each time the stage is laid out. */
+interface StageLayout {
+  /** Unit id -> x, y in pixels. */
+  pos: Record<number, [number, number]>;
+  /** Unit id -> x, y and scale. */
+  ctr: Record<number, [number, number, number]>;
+  /** Scale for the stage width. */
+  k: number;
+  teams: TeamId[];
 }
 
 /** Result of one move in ruleStep(). */

@@ -49,7 +49,7 @@ interface Profile {
   avatar: string;
   account: { type: 'guest' | 'account'; email: string | null | undefined; token: null };
   /** Account the profile belongs to; unset for a guest profile. */
-  owner?: string;
+  owner?: string | null;
   stats: ProfileStats;
   online: { played: number; wins: number };
   /** Hero -> matches played and won with it. */
