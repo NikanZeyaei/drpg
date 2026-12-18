@@ -7,7 +7,7 @@
   "scripts": {
     "prepare": "simple-git-hooks",
     "build": "python3 build.py",
-    "typecheck": "tsc -p . --noEmit && tsc -p src/sw --noEmit",
+    "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.engine.json && tsc -p src/sw --noEmit",
     "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix",
     "fmt": "oxfmt",

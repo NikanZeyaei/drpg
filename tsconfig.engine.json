@@ -1,0 +1,14 @@
+{
+  // Strict check of the rules engine on its own, with the screen hooks it calls declared in
+  // src/engine-host.d.ts. No output: the main tsconfig.json compiles engine.ts.
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022"],
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true
+  },
+  "files": ["src/engine.ts", "src/game-types.d.ts", "src/engine-host.d.ts"]
+}

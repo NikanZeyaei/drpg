@@ -16,5 +16,5 @@
     "newLine": "lf"
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/sw"]
+  "exclude": ["src/sw", "src/engine-host.d.ts"]
 }

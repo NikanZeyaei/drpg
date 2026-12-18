@@ -11,7 +11,8 @@ const rnd = () => {
     _rs = v >>> 0;
 };
 const d6 = () => 1 + Math.floor(rnd() * 6);
-const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), sum = (a) => a.reduce((x, y) => x + y, 0);
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ESC[c]), sum = (a) => a.reduce((x, y) => x + y, 0);
 // Hero table: [name, mpCost, targetType, description, fn]
 const H = {
     Knight: {
@@ -434,7 +435,7 @@ const H = {
                 async (u, t, t2) => {
                     const a = calc(u, { pen: 3 });
                     await show(u.name + ' dance', a.rolls, a.note);
-                    for (const x of [t, t2].filter(Boolean)) {
+                    for (const x of [t, t2].filter((y) => !!y)) {
                         if (!u.alive)
                             break;
                         if (x.alive)
@@ -929,7 +930,7 @@ const H = {
                     const r = d6();
                     await show(u.name + ' laughter', [r], r >= 4 - G.lv ? 'Stunned!' : 'Nobody laughs');
                     if (r >= 4 - G.lv)
-                        for (const x of [t, t2].filter(Boolean))
+                        for (const x of [t, t2].filter((y) => !!y))
                             stun(x, 1);
                 },
             ],
@@ -967,7 +968,7 @@ function poison(t, src, n) {
     log(` ${t.name} is poisoned!`);
 }
 const immune = (t) => t.hero == 'Angel' || t.clean > 0 || t.moon > 0;
-const mates = (u) => G.units.filter((x) => x.team == u.team), foes = (u) => G.units.filter((x) => x.team != u.team), live = (u) => u.filter((x) => x.alive);
+const mates = (u) => G.units.filter((x) => x.team == u.team), foes = (u) => G.units.filter((x) => x.team != u.team), live = (us) => us.filter((x) => x.alive);
 function addXp(u, n) {
     u.xp += n;
     while (u.xp >= u.next) {
@@ -1045,6 +1046,7 @@ function calc(u, m) {
         base *= 3;
     if (u.hero == 'Hunter' && u.fire > 0)
         base *= 1 + u.fire;
+    /* flat modifiers: [label, amount] */
     const f = [];
     if (u.hero == 'Berserker' && u.rage)
         f.push(['Rage', u.rage]);
@@ -1536,6 +1538,12 @@ function raise(o) {
         bait: 0,
         sil: null,
         fire: 0,
+        frozen: 0,
+        capT: 0,
+        lastT: null,
+        nextDouble: false,
+        extra: 0,
+        last: -1,
         minion: true,
         owner: o.id,
         ttl: 3 + G.lv,
@@ -1594,9 +1602,9 @@ async function run(a, t, t2) {
     render();
     stageAct(u, a, t);
     await sleep(380);
-    await a.f(u, t, t2);
+    await a.f(u, t /* 'none' actions get no target and ignore it */, t2);
     G.magic = false;
-    if ((a.t == 'ally' || a.t == 'armored') && t !== u)
+    if ((a.t == 'ally' || a.t == 'armored') && t && t !== u)
         t.helpers[u.id] = G.tick;
     const again = u.extra > 0 && u.alive && !winner();
     if (again) {
@@ -1638,15 +1646,15 @@ function upg(i) {
 function clickCard(id) {
     if (G.busy || !G.sel)
         return;
-    const t = G.units.find((x) => x.id == id);
-    if (!targets(G.sel, G.cur).includes(t))
+    const cur = G.cur, t = G.units.find((x) => x.id == id);
+    if (!t || !targets(G.sel, cur).includes(t))
         return;
     if (G.sel.t == 'enemy2') {
         G.pk = G.pk || [];
         if (G.pk.includes(t))
             return;
         G.pk.push(t);
-        if (G.pk.length < Math.min(2, live(foes(G.cur)).length))
+        if (G.pk.length < Math.min(2, live(foes(cur)).length))
             return render();
         const [a, b] = G.pk;
         G.pk = null;
@@ -1727,6 +1735,19 @@ function newGame(cfg) {
                 poison: 0,
                 pby: 0,
                 doll: false,
+                /* status effects start inactive (respawn() resets the same fields) */
+                frozen: 0,
+                capT: 0,
+                clean: 0,
+                moon: 0,
+                intim: 0,
+                bait: 0,
+                sil: null,
+                fire: 0,
+                lastT: null,
+                nextDouble: false,
+                extra: 0,
+                last: -1,
             });
         });
     const us = (q) => G.units.filter((u) => u.team == q);
@@ -1805,6 +1826,7 @@ function ruleStep(m, x, exec) {
         return { st: 'applied', who: c, p: run1('pick', [acts(u).length - 1]) };
     }
     if (m.t != 'act' ||
+        typeof m.f != 'string' ||
         !['pick', 'clickCard', 'upg'].includes(m.f) ||
         !Array.isArray(m.a) ||
         m.a.length != 1 ||
@@ -1826,7 +1848,7 @@ function ruleStep(m, x, exec) {
 function summarize() {
     const w = winner(), mv = mvp();
     return {
-        winner: w ? w.team || w : null,
+        winner: w || null,
         mvp: mv ? mv.id : null,
         tick: G.tick,
         units: G.units

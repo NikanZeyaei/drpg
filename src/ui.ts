@@ -1434,7 +1434,7 @@ function render() {
 }
 const S = {
     size: 5,
-    mode: 'elim',
+    mode: 'elim' as GameMode,
     picks: { A: [], B: [], C: [], D: [] },
     pn: { A: [], B: [], C: [], D: [] },
     king: { A: 0, B: 0 },
@@ -1727,7 +1727,7 @@ async function start() {
       pn[t][i] = (S.pn[t] || [])[i] || 'Player ' + String(nx).padStart(2, '0');
     }
   }
-  const cfg = {
+  const cfg: GameConfig = {
     mode: S.mode,
     size: S.size,
     teams: TLs,
