@@ -1,5 +1,7 @@
-/* DRPG service worker. The next line is rewritten by build.py on every build, which is how browsers notice a new version. */
-const V = 'b8cec06b8d';
+/* DRPG service worker. build.py rewrites the next line in app/sw.js on every build, which is how browsers notice a new version. */
+const V = 'dev';
+/* `self` is typed for any worker; this file only ever runs as a service worker */
+const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE = 'drpg-' + V;
 const CORE = [
   './',
@@ -47,7 +49,7 @@ const CORE = [
 ];
 const OPTIONAL = ['Redaction35-Regular.woff2', 'Redaction35-Regular.otf']; // your font files, if they sit next to index.html
 
-self.addEventListener('install', (e) => {
+sw.addEventListener('install', (e) => {
   e.waitUntil(
     (async () => {
       const c = await caches.open(CACHE);
@@ -57,20 +59,20 @@ self.addEventListener('install', (e) => {
     })(),
   );
 });
-self.addEventListener('activate', (e) => {
+sw.addEventListener('activate', (e) => {
   e.waitUntil(
     (async () => {
       for (const k of await caches.keys())
         if (k.startsWith('drpg-') && k !== CACHE) await caches.delete(k);
-      await self.clients.claim();
+      await sw.clients.claim();
     })(),
   );
 });
-self.addEventListener('message', (e) => {
-  if (e.data === 'skip') self.skipWaiting();
+sw.addEventListener('message', (e) => {
+  if (e.data === 'skip') sw.skipWaiting();
 });
 
-self.addEventListener('fetch', (e) => {
+sw.addEventListener('fetch', (e) => {
   const r = e.request;
   if (r.method !== 'GET') return;
   const u = new URL(r.url);
@@ -88,7 +90,8 @@ self.addEventListener('fetch', (e) => {
         } catch (err) {
           return (
             (await caches.match(r)) ||
-            (r.mode === 'navigate' ? await caches.match('index.html') : Response.error())
+            (r.mode === 'navigate' && (await caches.match('index.html'))) ||
+            Response.error()
           );
         }
       })(),
@@ -103,7 +106,7 @@ self.addEventListener('fetch', (e) => {
             if (res.ok) c.put(r, res.clone());
             return res;
           })
-          .catch(() => hit);
+          .catch(() => hit || Response.error());
         return hit || net;
       })(),
     );

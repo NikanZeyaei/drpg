@@ -1,0 +1,14 @@
+{
+  // The service worker runs in a worker scope (no DOM), so it is its own TypeScript project.
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022", "webworker"],
+    "types": [],
+    "rootDir": ".",
+    "outDir": "../../app",
+    "strict": true,
+    "skipLibCheck": true,
+    "newLine": "lf"
+  },
+  "include": ["sw.ts"]
+}

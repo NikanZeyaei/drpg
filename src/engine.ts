@@ -260,7 +260,7 @@ const H = {
         'ally',
         'Teammate +3 damage for 1 turn',
         async (u, t) => {
-          boost(t, 3 + G.lv, 1 + (t === u));
+          boost(t, 3 + G.lv, 1 + +(t === u));
           log(t.name + ' +' + (3 + G.lv) + ' damage');
         },
       ],
@@ -484,7 +484,7 @@ const H = {
           await show(u.name + ' fumes', [r], r > 3 - G.lv ? 'Boosted!' : 'Failed');
           if (r > 3 - G.lv)
             for (const x of live(mates(u))) {
-              boost(x, 2 + G.lv, 1 + (x === u));
+              boost(x, 2 + G.lv, 1 + +(x === u));
               if (x !== u) x.helpers[u.id] = G.tick;
             }
         },
@@ -1004,7 +1004,15 @@ function stun(t, n) {
   log(t.name + ' is stunned for ' + n);
 }
 // Attack roll calc
-function calc(u, m) {
+/** One attack roll: the dice, the total and a readable breakdown. `killed` is filled in by atk(). */
+interface Roll {
+  rolls: number[];
+  base: number;
+  tot: number;
+  note: string;
+  killed?: boolean;
+}
+function calc(u, m): Roll {
   let n = m.twice ? 2 : 1;
   if (u.triple) {
     n = u.triple;
@@ -1127,7 +1135,7 @@ async function defend(u, t, tot) {
     else applyDamage(t, r >= 4 ? Math.ceil(tot / 2) : tot, u);
   }
 }
-function undoll(t, keep) {
+function undoll(t, keep?: boolean) {
   const o = t.orig;
   if (keep) t.hp = Math.max(1, o.hp - (10 - t.hp));
   t.maxhp = o.maxhp;
@@ -1170,7 +1178,7 @@ function applyDamage(t, d, src) {
   render();
   if (t.hp <= 0 && !luck(t)) die(t, src);
 }
-function die(t, src) {
+function die(t, src?) {
   if (G.credit && t.team != G.credit.team) src = G.credit;
   if (src && src.minion) src = G.units[src.owner];
   if (t.minion) {
@@ -1185,7 +1193,7 @@ function die(t, src) {
   t.poison = 0;
   t.beacon = [];
   if (t.doll) undoll(t);
-  const as = new Set(t.hitBy);
+  const as = new Set<number>(t.hitBy);
   if (src)
     for (const id in src.helpers) if (G.tick - src.helpers[id] <= 2 * G.order.length) as.add(+id);
   for (const id of as) {
@@ -1533,7 +1541,7 @@ const targets = (a, u) =>
         : a.t == 'dead'
           ? mates(u).filter((x) => !x.alive)
           : [];
-async function run(a, t, t2) {
+async function run(a, t?, t2?) {
   G.busy = true;
   const u = G.cur;
   G.lv = a.lv || 0;

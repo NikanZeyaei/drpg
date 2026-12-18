@@ -1,0 +1,20 @@
+{
+  // The browser game: src/*.ts are classic scripts (no imports/exports) that share the page's
+  // global scope, loaded in order by app/index.html. tsc writes one app/<name>.js per source file.
+  // The service worker has its own project in src/sw/.
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": [],
+    "rootDir": "src",
+    "outDir": "app",
+    // Loose for now so the existing code compiles as-is; tighten (noImplicitAny, strictNullChecks)
+    // file by file as types are added.
+    "strict": false,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "newLine": "lf"
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/sw"]
+}

@@ -38,7 +38,7 @@ const MP = {
   hostId: null,
   bus: null,
   tr: null,
-  seats: {},
+  seats: {} as Record<string, string> /* seat role (A0, B1, …) → client id */,
   ping: {},
   pingT: {},
   pingIv: 0,
@@ -53,14 +53,25 @@ const MP = {
   okey: '',
   lastCfg: '',
   recorded: null,
+  /* set later in a session */
+  sb: undefined as any /* the Supabase transport, created on first use */,
+  flushing: undefined as boolean,
+  fitting: undefined as boolean,
+  hostStart: undefined as number,
+  pendAt: undefined as number,
+  tt0: undefined as number,
+  toSent: undefined as boolean,
+  verr: undefined as string,
+  rx: undefined as any /* replay context for ruleStep */,
 };
+/* the local (offline) versions; online play wraps them below by reassigning the globals */
 const ORIG = { pick, clickCard, upg, render, buildSetup, buildChat, leave, showMenu };
 const sbLoad = () =>
-  new Promise((ok, no) => {
+  new Promise<void>((ok, no) => {
     if (window.supabase && supabase.createClient) return ok();
     const e = document.createElement('script');
     e.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
-    e.onload = ok;
+    e.onload = () => ok();
     e.onerror = () => no(new Error('Could not load Supabase'));
     document.head.appendChild(e);
   });
@@ -192,7 +203,7 @@ function sbTransport() {
       const iv = setInterval(() => {
         if (ready) catchUp();
       }, 4000);
-      await new Promise((ok, no) =>
+      await new Promise<void>((ok, no) =>
         ch.subscribe((st) => {
           if (st == 'SUBSCRIBED') {
             onStatus('online');
@@ -732,14 +743,12 @@ async function cloudPush() {
   if (!AU.user) return;
   try {
     const d = await sbClient(),
-      r = await d
-        .from('drpg_profiles')
-        .upsert({
-          user_id: AU.user.id,
-          username: auName(),
-          data: cloudData(),
-          updated_at: new Date().toISOString(),
-        });
+      r = await d.from('drpg_profiles').upsert({
+        user_id: AU.user.id,
+        username: auName(),
+        data: cloudData(),
+        updated_at: new Date().toISOString(),
+      });
     if (r.error) throw r.error;
     clState('saved');
   } catch (e) {
@@ -1131,7 +1140,7 @@ function mpProf() {
     fav: hs[0] ? hs[0][0] : '',
   };
 }
-async function mpEnter(code, seat, rejoin) {
+async function mpEnter(code, seat, rejoin?: boolean) {
   mpPingStop();
   Object.assign(MP, {
     on: true,
@@ -1807,9 +1816,9 @@ function mpAct(f, a) {
   MP.pendAt = Date.now();
   mpSend({ t: 'act', f, a, k: G.tick });
 }
-pick = (i) => mpAct('pick', [i]);
-clickCard = (id) => mpAct('clickCard', [id]);
-upg = (i) => mpAct('upg', [i]);
+globalThis.pick = (i) => mpAct('pick', [i]);
+globalThis.clickCard = (id) => mpAct('clickCard', [id]);
+globalThis.upg = (i) => mpAct('upg', [i]);
 function mpFFcheck() {
   if (!MP.ff || MP.hist || !G || G.busy) return;
   MP.ff = false;
@@ -1864,15 +1873,15 @@ function uiSay(t) {
   if (MP.on && MP.started) mpSend({ t: 'chat', id: u.id, text: String(t).slice(0, 60) });
   say(u, t);
 }
-render = function () {
+globalThis.render = function () {
   const r = ORIG.render.apply(this, arguments);
   if (MP.on && MP.started) mpBars();
   return r;
 };
-buildChat = function () {
+globalThis.buildChat = function () {
   ORIG.buildChat();
   if (MP.on && MP.started) {
-    const s = $('#cwho');
+    const s = $<HTMLSelectElement>('#cwho');
     if (s) {
       [...s.options].forEach((o) => {
         if (o.value == 'cur' || ctlU(G.units[+o.value]) !== MP.id) o.remove();
@@ -1882,13 +1891,13 @@ buildChat = function () {
   }
 };
 /* setup screen in online mode: the host owns mode/size/goal/timer; every player edits only the heroes they control */
-buildSetup = function () {
+globalThis.buildSetup = function () {
   if (!MP.on || MP.started) return ORIG.buildSetup();
   if (S.mode == 'ffa') S.mode = 'elim';
   S.ffaN = 3;
   ORIG.buildSetup();
   const n = S.size;
-  for (const x of document.querySelectorAll('#sizeSeg button,#modeSeg button'))
+  for (const x of document.querySelectorAll<HTMLButtonElement>('#sizeSeg button,#modeSeg button'))
     x.disabled = !MP.host;
   $('#goal').disabled = !MP.host;
   $('#xp').disabled = !MP.host;
@@ -1901,21 +1910,21 @@ buildSetup = function () {
     if (!col) return;
     const cap = captain(t),
       capMe = cap === MP.id,
-      ni = col.querySelector('input[id^=name]');
+      ni = col.querySelector<HTMLInputElement>('input[id^=name]');
     if (ni) {
       if (capMe) {
         if (MP.tn[t] && !ni.dataset.touched) ni.value = MP.tn[t];
         ni.oninput = () => {
-          ni.dataset.touched = 1;
+          ni.dataset.touched = '1';
         };
       } else {
         ni.value = MP.tn[t] || 'Team ' + t;
         ni.readOnly = true;
       }
     }
-    const sl = col.querySelectorAll('button.slot'),
-      pn = col.querySelectorAll('input.pn-in'),
-      ks = col.querySelectorAll('button.ksel');
+    const sl = col.querySelectorAll<HTMLButtonElement>('button.slot'),
+      pn = col.querySelectorAll<HTMLInputElement>('input.pn-in'),
+      ks = col.querySelectorAll<HTMLButtonElement>('button.ksel');
     for (let i = 0; i < n && sl[i]; i++) {
       const role = t + i,
         ow = MP.seats[role],
@@ -1942,11 +1951,11 @@ buildSetup = function () {
   mpSync();
   mpPingDraw();
 };
-showMenu = function () {
+globalThis.showMenu = function () {
   if (MP.on && !MP.started) mpClose();
   ORIG.showMenu();
 };
-leave = function () {
+globalThis.leave = function () {
   if (MP.on) mpClose();
   ORIG.leave();
 };

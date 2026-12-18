@@ -16,10 +16,12 @@
     return null;
   }
 
-  function patch(name, target) {
-    const orig = window[name];
+  /* screen functions are global function declarations, so they live on window and can be wrapped there */
+  const w = window as unknown as Record<string, (...args: unknown[]) => unknown>;
+  function patch(name: string, target: string) {
+    const orig = w[name];
     if (typeof orig !== 'function') return;
-    window[name] = function () {
+    w[name] = function () {
       const from = visible();
       if (
         !from ||

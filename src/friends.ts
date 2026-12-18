@@ -287,7 +287,7 @@
 
   async function frAdd() {
     if (FR.adding) return;
-    const el = document.getElementById('frName');
+    const el = document.getElementById('frName') as HTMLInputElement | null;
     const raw = ((el && el.value) || '').trim();
     const name = raw.replace(/^@+/, '').trim();
     FR.addDraft = raw;
@@ -365,7 +365,7 @@
   }
 
   async function frSaveHandle() {
-    const el = document.getElementById('frHandle');
+    const el = document.getElementById('frHandle') as HTMLInputElement | null;
     const h = ((el && el.value) || '').trim();
     FR.draft = h;
     if (!nameOk(h)) return frSay('Username: 2-16 letters, numbers or underscores.');
@@ -408,7 +408,7 @@
     if (FR.toast && String(FR.toast.id) === String(id)) FR.toast = null;
   }
 
-  async function frJoin(id) {
+  async function frJoin(id?: string | number) {
     const inv = id ? FR.invites.find((x) => String(x.id) === String(id)) : FR.toast;
     if (!inv) return;
     const code = inv.code;

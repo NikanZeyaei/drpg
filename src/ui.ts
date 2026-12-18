@@ -14,7 +14,7 @@ const Load = (() => {
       `<div class=skel aria-hidden="true"><div style="display:flex;gap:10px"><span class="sk" style="width:50%;height:56px"></span><span class="sk" style="width:50%;height:56px"></span></div><span class="sk box" style="margin-top:10px"></span>${row('82%')}${row('58%')}</div>`,
   };
   /* the overlay only appears if the wait lasts longer than `delay` ms, so quick actions never flash it */
-  function show(msg, o = {}) {
+  function show(msg, o: { sub?: string; skel?: keyof typeof sk; delay?: number } = {}) {
     clearTimeout(timer);
     timer = setTimeout(
       () => {
@@ -38,7 +38,7 @@ const Load = (() => {
     }
   }
   /* a button shows the die spinner and a short label while its action runs */
-  function busy(b, on, label) {
+  function busy(b, on, label?: string) {
     if (!b) return;
     if (on) {
       if (b.dataset.l === undefined) b.dataset.l = b.innerHTML;
@@ -76,10 +76,11 @@ const Load = (() => {
   return { sk, show, hide, busy, run, ready };
 })();
 let EP = 0;
-const $ = (s) => document.querySelector(s),
+/** querySelector shorthand. Defaults to HTMLInputElement because most lookups read .value/.disabled/.hidden. */
+const $ = <T extends Element = HTMLInputElement>(s: string) => document.querySelector<T>(s),
   sleep = (ms) => {
     const e = EP;
-    return new Promise((r) =>
+    return new Promise<void>((r) =>
       setTimeout(
         () => {
           if (e === EP) r();
@@ -210,7 +211,7 @@ function openGuide() {
 }
 const FIG =
   '<circle cx="16" cy="9" r="5"/><path d="M10 16h12l2 12H8z"/><path d="M12 28v10M20 28v10"/>';
-const PROP = {
+const PROP: Record<string, string> = {
   Knight: '<path d="M27 8v22M24.5 12h5"/><path class=f d="M3 17h8v6l-4 4-4-4z"/>',
   Berserker: '<path d="M27 8v28"/><path class=f d="M27 8l-7-1v8l7-1z"/>',
   Monk: '<path d="M27 4v34M11 8h10"/>',
@@ -456,7 +457,7 @@ function layoutStage() {
     const [x, y, dk] = L.ctr[id],
       u = G.units[id],
       cel = a.querySelector(`.cell[data-cid="${id}"]`),
-      spn = cel && cel.firstElementChild,
+      spn = cel && (cel.firstElementChild as HTMLElement),
       gy = y + ((spn ? spn.offsetHeight : 60) / 2) * dk - 2 * dk;
     sv += `<ellipse class="gs ${u.team}" data-s="${id}" cx="${x.toFixed(1)}" cy="${gy.toFixed(1)}" rx="${(34 * dk).toFixed(1)}" ry="${(9 * dk).toFixed(1)}"/>`;
   }
@@ -464,12 +465,12 @@ function layoutStage() {
 
   for (const id in L.ctr) {
     const [x, y, dk] = L.ctr[id],
-      w = a.querySelector(`.cell[data-cid="${id}"]`);
+      w = a.querySelector<HTMLElement>(`.cell[data-cid="${id}"]`);
     if (!w) continue;
     w.style.left = x + 'px';
     w.style.top = y + 'px';
     w.style.setProperty('--k', dk);
-    w.style.zIndex = Math.round(y);
+    w.style.zIndex = String(Math.round(y));
     const s = w.firstElementChild;
     s.classList.toggle('l', x < W / 2);
     s.classList.toggle('r', x >= W / 2);
@@ -622,14 +623,14 @@ function updateStage() {
         gs.classList.toggle('dead', !u.alive);
       }
     }
-    e.querySelector('.sb i').style.width = (100 * u.hp) / u.maxhp + '%';
+    e.querySelector<HTMLElement>('.sb i').style.width = (100 * u.hp) / u.maxhp + '%';
     const sx = e.querySelector('.stx');
     if (sx) sx.innerHTML = statusHtml(u);
   });
 }
 function notice(title, text, ms = 1900) {
   if (window.FF) return Promise.resolve();
-  return new Promise((res) => {
+  return new Promise<void>((res) => {
     const e0 = EP;
     SFX.play('notice');
     const n = $('#notice');
@@ -668,7 +669,16 @@ const SFX = (() => {
     if (ctx.state == 'suspended') ctx.resume();
     return ctx;
   };
-  const tone = (f, t, { f2, type = 'square', v = 0.12, d = 0 } = {}) => {
+  const tone = (
+    f: number,
+    t: number,
+    {
+      f2,
+      type = 'square',
+      v = 0.12,
+      d = 0,
+    }: { f2?: number; type?: OscillatorType; v?: number; d?: number } = {},
+  ) => {
     const c = ac(),
       o = c.createOscillator(),
       g = c.createGain(),
@@ -683,7 +693,16 @@ const SFX = (() => {
     o.start(s);
     o.stop(s + t + 0.02);
   };
-  const noise = (t, { fq = 1000, type = 'lowpass', v = 0.2, d = 0, f2 } = {}) => {
+  const noise = (
+    t: number,
+    {
+      fq = 1000,
+      type = 'lowpass',
+      v = 0.2,
+      d = 0,
+      f2,
+    }: { fq?: number; type?: BiquadFilterType; v?: number; d?: number; f2?: number } = {},
+  ) => {
     const c = ac(),
       n = Math.floor(c.sampleRate * t),
       b = c.createBuffer(1, n, c.sampleRate),
@@ -779,7 +798,8 @@ const SFX = (() => {
   };
 })();
 document.addEventListener('click', (e) => {
-  if (e.target.closest('button:not(:disabled),.tile,.card.tgt,.sp.tgt')) SFX.play('click');
+  if ((e.target as Element).closest('button:not(:disabled),.tile,.card.tgt,.sp.tgt'))
+    SFX.play('click');
 });
 document
   .querySelectorAll('.snd')
@@ -834,7 +854,7 @@ function gtab(t) {
   G.tab = t;
   $('#game').dataset.tab = t;
   document
-    .querySelectorAll('#gtabs button')
+    .querySelectorAll<HTMLElement>('#gtabs button')
     .forEach((b) => b.classList.toggle('on', b.dataset.t == t));
 }
 /* ---------- Profile (local for now; shaped so an account/sync layer can plug in later) ---------- */
@@ -859,10 +879,10 @@ const defProfile = () => ({
     mvps: 0,
   },
   online: { played: 0, wins: 0 },
-  heroes: {},
+  heroes: {} as Record<string, { played: number; wins: number }>,
   history: [],
 });
-let PROF = (() => {
+let PROF: ReturnType<typeof defProfile> & { owner?: string } = (() => {
   try {
     const o = JSON.parse(localStorage.getItem(PK) || '{}'),
       d = defProfile(),
@@ -1022,7 +1042,7 @@ function setAvatar(k) {
   saveProf();
   $('#pfAv').innerHTML = sprite(k);
   document
-    .querySelectorAll('.pfgrid button')
+    .querySelectorAll<HTMLButtonElement>('.pfgrid button')
     .forEach((b) => b.classList.toggle('on', b.title == k));
 }
 let rsT;
@@ -1098,7 +1118,7 @@ function showSetup() {
   const s = $('#setup');
   if (s) s.scrollTop = 0;
   scrollTo(0, 0);
-  const b = document.querySelector('#slots .slot');
+  const b = document.querySelector<HTMLElement>('#slots .slot');
   if (b && matchMedia('(hover:hover)').matches) b.focus({ preventScroll: true });
 }
 function showMenu() {
@@ -1132,12 +1152,13 @@ function menuAccount() {
 /* the first entry is focused when the menu shows (mouse and keyboard devices), arrow keys move through the entries */
 function menuFocus() {
   if (!matchMedia('(hover:hover)').matches) return;
-  const b = document.querySelector('#menu .mm-item');
+  const b = document.querySelector<HTMLElement>('#menu .mm-item');
   if (b) b.focus({ preventScroll: true });
 }
 document.addEventListener('click', (e) => {
-  const u = e.target.closest && e.target.closest('#mmUser');
-  if (u && !e.target.closest('#mmOut')) showProfile();
+  const t = e.target as Element;
+  const u = t.closest && t.closest('#mmUser');
+  if (u && !t.closest('#mmOut')) showProfile();
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -1150,8 +1171,8 @@ document.addEventListener('keydown', (e) => {
     })
   )
     return;
-  const items = [...m.querySelectorAll('.mm-item')],
-    i = items.indexOf(document.activeElement);
+  const items = [...m.querySelectorAll<HTMLElement>('.mm-item')],
+    i = items.indexOf(document.activeElement as HTMLElement);
   if (i < 0 && document.activeElement !== document.body) return;
   e.preventDefault();
   items[
@@ -1217,7 +1238,7 @@ function pick(i) {
   const r = corePick(i);
   if (r === 'sel') requestAnimationFrame(toTargets);
 }
-const ICO = {
+const ICO: Record<string, string> = {
   hp: '<path d="M8 13.25 C5.5 11.75 2 9.25 2 5.75 C2 3.9 3.4 2.5 5.15 2.5 C6.45 2.5 7.45 3.25 8 4.35 C8.55 3.25 9.55 2.5 10.85 2.5 C12.6 2.5 14 3.9 14 5.75 C14 9.25 10.5 11.75 8 13.25 Z" fill="currentColor"/>',
   mp: '<path d="M4.139 4.792 L4.216 4.695 L7.716 1.445 L7.792 1.389 L8 1.333 L8.208 1.389 L8.284 1.445 L11.784 4.695 L11.861 4.792 L11.708 4.639 L11.5 4.583 L11.314 4.627 L8 6.284 L4.686 4.627 L4.5 4.583 L4.292 4.639 Z M11.917 5 L11.917 11 L11.861 11.208 L11.784 11.305 L8.284 14.555 L8.208 14.611 L8 14.667 L7.792 14.611 L7.716 14.555 L4.216 11.305 L4.139 11.208 L4.083 11 L4.083 5 L4.139 5.208 L4.292 5.361 L4.314 5.373 L7.583 7.008 L7.583 14 L7.639 14.208 L7.792 14.361 L8 14.417 L8.208 14.361 L8.361 14.208 L8.417 14 L8.417 7.008 L11.686 5.373 L11.708 5.361 L11.861 5.208 Z" fill="currentColor" fill-rule="evenodd" stroke="none"/>',
   sh: '<path d="M5 2.5 L11 2.5 A2 2 0 0 1 13 4.5 L13 6.525 C13 8.02 13 9.805 8 14 C3 9.805 3 8.02 3 6.525 L3 4.5 A2 2 0 0 1 5 2.5 Z" fill="currentColor"/>',
@@ -1318,7 +1339,7 @@ function setPanel(html, key) {
 }
 function render() {
   G.shown = G.shown || {};
-  document.querySelectorAll('i[data-k]').forEach((i) => {
+  document.querySelectorAll<HTMLElement>('i[data-k]').forEach((i) => {
     const w = i.parentElement.clientWidth;
     if (w) G.shown[i.dataset.k] = (100 * i.getBoundingClientRect().width) / w;
   });
@@ -1390,7 +1411,9 @@ function render() {
   updateStage();
   requestAnimationFrame(() =>
     requestAnimationFrame(() =>
-      document.querySelectorAll('i[data-to]').forEach((i) => (i.style.width = i.dataset.to + '%')),
+      document
+        .querySelectorAll<HTMLElement>('i[data-to]')
+        .forEach((i) => (i.style.width = i.dataset.to + '%')),
     ),
   );
   G.pv = Object.assign(G.pv || {}, G.pvn);
@@ -1430,6 +1453,8 @@ const S = {
     ffaN: 3,
     slot: null,
     pend: null,
+    /* player numbers shown as placeholders, rebuilt by buildSetup */
+    nums: undefined as Record<string, number> | undefined,
   },
   HN = Object.keys(H).filter((k) => !H[k].hid);
 const MODES = {
@@ -1461,7 +1486,7 @@ function buildSetup() {
   if (S.pn.A[0] === undefined && PROF.name) S.pn.A[0] = PROF.name;
   const old = {};
   for (const q of 'ABCD') {
-    const e = document.getElementById('name' + q);
+    const e = document.getElementById('name' + q) as HTMLInputElement | null;
     if (e && e.type !== 'hidden') old[q] = e.value;
   }
   S.nums = {};
@@ -1609,7 +1634,7 @@ const UP = {
     'jackpot on 3+, no death on 1, damage 3',
   ],
 };
-let TR = {};
+let TR: { k?: string; u?: any } = {};
 function openTree(k, u) {
   TR = { k, u };
   drawTree();
@@ -1663,7 +1688,7 @@ function pickerName(v) {
   if (!S.slot) return;
   const [t, i] = S.slot;
   S.pn[t][i] = v;
-  const el = document.getElementById('pn' + t + i);
+  const el = document.getElementById('pn' + t + i) as HTMLInputElement | null;
   if (el) el.value = v;
   try {
     if (typeof MP !== 'undefined' && MP.on && !MP.started && typeof mpSync === 'function') mpSync();
@@ -1765,7 +1790,7 @@ new MutationObserver((ms) =>
   ),
 ).observe(document.body, { childList: true, subtree: true });
 document.addEventListener('input', (e) => {
-  const t = e.target;
+  const t = e.target as HTMLInputElement;
   if (t.matches && t.matches('input,textarea')) t.classList.toggle('fa', AR.test(t.value));
 });
 buildSetup();

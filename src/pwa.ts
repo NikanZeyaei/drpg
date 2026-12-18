@@ -44,7 +44,7 @@
     setInterval(sync, 1500);
     btn.onclick = () => {
       btn.disabled = true;
-      if (window.Load)
+      if (typeof Load !== 'undefined')
         Load.show('Updating…', { sub: 'The game will reload in a moment', delay: 0 });
       sw.postMessage('skip');
     };
