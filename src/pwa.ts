@@ -13,7 +13,7 @@
     reloading = true;
     location.reload();
   });
-  function banner(sw) {
+  function banner(sw: ServiceWorker) {
     if (document.getElementById('upd')) return;
     const b = document.createElement('div');
     b.id = 'upd';

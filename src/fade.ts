@@ -21,7 +21,7 @@
   function patch(name: string, target: string) {
     const orig = w[name];
     if (typeof orig !== 'function') return;
-    w[name] = function () {
+    w[name] = function (this: unknown, ...args: unknown[]) {
       const from = visible();
       if (
         !from ||
@@ -30,9 +30,9 @@
         calm() ||
         typeof document.startViewTransition !== 'function'
       ) {
-        return orig.apply(this, arguments);
+        return orig.apply(this, args);
       }
-      const t = document.startViewTransition(() => orig.apply(this, arguments));
+      const t = document.startViewTransition(() => orig.apply(this, args));
       if (t && t.finished) t.finished.catch(() => {});
       return t;
     };
