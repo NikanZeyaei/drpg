@@ -1,6 +1,6 @@
 "use strict";
 /* DRPG service worker. build.py rewrites the next line in app/sw.js on every build, which is how browsers notice a new version. */
-const V = '3b608452be';
+const V = 'c0fe27e179';
 /* `self` is typed for any worker; this file only ever runs as a service worker */
 const sw = self;
 const CACHE = 'drpg-' + V;

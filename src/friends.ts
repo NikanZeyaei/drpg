@@ -6,17 +6,38 @@
    Requires supabase/upgrade-v4.sql (or a fresh schema.sql). */
 (function () {
   'use strict';
+  /** A row of drpg_friends_list(): someone I am friends with or have a request with. */
+  interface FriendRow {
+    uid: string;
+    handle: string;
+    status: 'pending' | 'accepted';
+    /** A request they sent me. */
+    incoming: boolean;
+  }
+  /** A room invite (drpg_my_invites() row, or a drpg_invites row from realtime). */
+  interface Invite {
+    id: string | number;
+    code: string;
+    from_handle: string;
+    expires_at: string;
+    to_uid?: string;
+  }
   const friendsState = {
-    uid: null,
-    handle: null,
+    /** Account the friends data belongs to. */
+    uid: null as string | null,
+    /** My username (null until claimed). */
+    handle: null as string | null,
     needHandle: false,
-    list: [],
-    invites: [],
-    ch: null,
+    list: [] as FriendRow[],
+    invites: [] as Invite[],
+    /** Realtime channel for friend changes and new invites. */
+    ch: null as RealtimeChannel | null,
     err: '',
     msg: '',
-    toast: null,
-    shown: new Set(),
+    /** The invite shown in the toast. */
+    toast: null as Invite | null,
+    /** Invite ids already shown as a toast. */
+    shown: new Set<string>(),
     timer: 0,
     loading: false,
     queued: 0,
@@ -24,20 +45,21 @@
     addDraft: '',
     adding: false,
   };
-  const nameOk = (h) => /^[A-Za-z0-9_]{2,16}$/.test(h || '');
+  const nameOk = (h: string) => /^[A-Za-z0-9_]{2,16}$/.test(h || '');
   const now = () => Date.now();
 
-  function frErr(e) {
-    const m = String((e && (e.message || e.details)) || e || '');
+  function frErr(e: unknown) {
+    const x = e as { message?: string; details?: string } | null;
+    const m = String((x && (x.message || x.details)) || e || '');
     if (/PGRST202|does not exist|schema cache|function .*drpg_/i.test(m)) {
       return 'Friends need the database upgrade: run supabase/upgrade-v4.sql in the Supabase SQL Editor, then reload.';
     }
     return m || 'Something went wrong.';
   }
 
-  function frSay(m) {
+  function frSay(m?: string) {
     friendsState.msg = m || '';
-    if (!document.getElementById('friends').hidden) frRender();
+    if (!document.getElementById('friends')!.hidden) frRender();
   }
 
   /* reloads handle, friends and invites; redraws the open panel unless the caller is going to (render = false) */
@@ -55,7 +77,7 @@
         if (l.error) throw l.error;
         if (iv.error) throw iv.error;
         friendsState.list = l.data || [];
-        const fetched = iv.data || [];
+        const fetched: Invite[] = iv.data || [];
         const extra = friendsState.invites.filter(
           (x) => !fetched.some((y) => String(y.id) === String(x.id)),
         );
@@ -69,7 +91,7 @@
     } catch (e) {
       friendsState.err = frErr(e);
     }
-    if (render && !document.getElementById('friends').hidden && auth.user) frRender();
+    if (render && !document.getElementById('friends')!.hidden && auth.user) frRender();
     frToastNewest();
   }
 
@@ -78,7 +100,7 @@
     friendsState.queued = setTimeout(() => frRefresh(true), 200);
   }
 
-  async function frListen(uid) {
+  async function frListen(uid: string) {
     try {
       const d = await sbClient();
       if (friendsState.ch) {
@@ -92,7 +114,7 @@
         .on(
           'postgres_changes',
           { event: 'INSERT', schema: 'public', table: 'drpg_invites', filter: 'to_uid=eq.' + uid },
-          (p) => frOnInvite(p.new),
+          (p) => frOnInvite(p.new as Invite),
         )
         .subscribe();
     } catch (e) {}
@@ -141,14 +163,15 @@
     if (i) i.hidden = true;
   }
 
-  function frToast(inv) {
-    if (!inv || (online.on && online.started) || !document.getElementById('friends').hidden) return;
+  function frToast(inv: Invite | null) {
+    if (!inv || (online.on && online.started) || !document.getElementById('friends')!.hidden)
+      return;
     friendsState.toast = inv;
     const f = document.getElementById('ivFrom'),
       t = document.getElementById('ivText');
     if (f) f.textContent = 'Invite from @' + (inv.from_handle || 'friend');
     if (t) t.textContent = 'Room ' + inv.code + ' · valid for 10 minutes';
-    document.getElementById('invite').hidden = false;
+    document.getElementById('invite')!.hidden = false;
     clearTimeout(friendsState.timer);
     friendsState.timer = setTimeout(() => {
       const el = document.getElementById('invite');
@@ -157,7 +180,7 @@
   }
 
   function frToastNewest() {
-    if (!friendsState.toast || document.getElementById('invite').hidden) {
+    if (!friendsState.toast || document.getElementById('invite')!.hidden) {
       const inv = friendsState.invites.find(
         (x) => !friendsState.shown.has(String(x.id)) && new Date(x.expires_at).getTime() > now(),
       );
@@ -168,18 +191,18 @@
     }
   }
 
-  function frOnInvite(n) {
+  function frOnInvite(n: Invite | null) {
     if (!n || !auth.user || String(n.to_uid) !== String(auth.user.id)) return;
     if (friendsState.invites.some((x) => String(x.id) === String(n.id))) return;
     friendsState.invites.unshift(n);
-    if (!document.getElementById('friends').hidden) frRender();
+    if (!document.getElementById('friends')!.hidden) frRender();
     if (!(online.on && online.started)) {
       friendsState.shown.add(String(n.id));
       frToast(n);
     }
   }
 
-  function row(u, actions) {
+  function row(u: FriendRow, actions: string) {
     return (
       '<div class="fr-row"><div class="fr-who"><b>@' +
       esc(u.handle) +
@@ -229,7 +252,7 @@
     const friends = friendsState.list.filter((x) => x.status === 'accepted');
     let h =
       '<p class="fr-note">You are <b>@' +
-      esc(friendsState.handle) +
+      esc(friendsState.handle!) +
       '</b>.</p>' +
       '<div class="fr-add"><input id="frName" maxlength="17" placeholder="Add by @username" value="' +
       esc(friendsState.addDraft || '') +
@@ -307,7 +330,7 @@
       const d = await sbClient();
       const r = await d.rpc('drpg_friend_request', { p_handle: name });
       if (r.error) throw r.error;
-      const map = {
+      const map: Record<string, string> = {
         sent: 'Request sent to @' + name + '.',
         not_found:
           'No player with @' + name + ' — check the exact username on their Friends screen.',
@@ -324,11 +347,11 @@
       frSay(frErr(e));
     } finally {
       friendsState.adding = false;
-      if (!document.getElementById('friends').hidden) frRender();
+      if (!document.getElementById('friends')!.hidden) frRender();
     }
   }
 
-  async function frAnswer(uid, ok) {
+  async function frAnswer(uid: string, ok: boolean) {
     try {
       const d = await sbClient();
       const r = await d.rpc('drpg_friend_answer', { p_uid: uid, p_accept: !!ok });
@@ -340,7 +363,7 @@
     }
   }
 
-  async function frRemove(uid) {
+  async function frRemove(uid: string) {
     try {
       const d = await sbClient();
       const r = await d.rpc('drpg_friend_remove', { p_uid: uid });
@@ -352,13 +375,13 @@
     }
   }
 
-  async function frInvite(uid) {
+  async function frInvite(uid: string) {
     if (!online.on || online.started) return frSay('Create a room first.');
     try {
       const d = await sbClient();
       const r = await d.rpc('drpg_invite_friend', { p_uid: uid, p_code: online.code });
       if (r.error) throw r.error;
-      const map = {
+      const map: Record<string, string> = {
         sent: 'Invite sent. It stays for 10 minutes.',
         not_friends: 'They are not on your friends list.',
         no_room: 'That room has closed.',
@@ -381,24 +404,25 @@
       const r = await d.rpc('drpg_claim_handle', { p_handle: h });
       if (r.error) throw r.error;
       if (!r.data) return frSay('That username is taken. Choose another.');
-      const oldName = auName();
-      friendsState.handle = r.data;
+      const oldName = auName(),
+        handle: string = r.data;
+      friendsState.handle = handle;
       friendsState.needHandle = false;
       friendsState.draft = '';
       try {
-        await d.auth.updateUser({ data: { username: friendsState.handle } });
+        await d.auth.updateUser({ data: { username: handle } });
       } catch (e) {}
-      profile.name = friendsState.handle;
+      profile.name = handle;
       if (typeof setup !== 'undefined' && setup.pn && setup.pn.A && setup.pn.A[0] === oldName)
-        setup.pn.A[0] = friendsState.handle;
+        setup.pn.A[0] = handle;
       try {
         saveProf();
       } catch (e) {}
       if (typeof cloudQueue === 'function') cloudQueue();
       if (typeof menuUser === 'function') menuUser();
-      if (typeof drawProfile === 'function' && !document.getElementById('profile').hidden)
+      if (typeof drawProfile === 'function' && !document.getElementById('profile')!.hidden)
         drawProfile();
-      frSay('You are @' + friendsState.handle + '.');
+      frSay('You are @' + handle + '.');
       frRefresh(true);
       if (!friendsState.ch) frStart();
     } catch (e) {
@@ -406,7 +430,7 @@
     }
   }
 
-  async function frDelete(id) {
+  async function frDelete(id: string | number) {
     try {
       const d = await sbClient();
       await d.from('drpg_invites').delete().eq('id', id);
@@ -426,27 +450,27 @@
     const box = document.getElementById('invite');
     if (box) box.hidden = true;
     clearTimeout(friendsState.timer);
-    document.getElementById('friends').hidden = true;
+    document.getElementById('friends')!.hidden = true;
     mpJoinCode(code);
   }
 
-  async function frDismiss(id) {
+  async function frDismiss(id: string | number) {
     await frDelete(id);
     frRefresh(true);
   }
 
   function frLater() {
-    document.getElementById('invite').hidden = true;
+    document.getElementById('invite')!.hidden = true;
     clearTimeout(friendsState.timer);
   }
 
   async function frOpen() {
-    const m = document.getElementById('friends');
+    const m = document.getElementById('friends')!;
     m.hidden = false;
     const box = document.getElementById('invite');
     if (box) box.hidden = true;
     clearTimeout(friendsState.timer);
-    document.getElementById('frBody').innerHTML = '<p class="st">Loading…</p>';
+    document.getElementById('frBody')!.innerHTML = '<p class="st">Loading…</p>';
     try {
       await auInit();
     } catch (e) {}
@@ -459,7 +483,7 @@
   }
 
   function frLogin() {
-    document.getElementById('friends').hidden = true;
+    document.getElementById('friends')!.hidden = true;
     mpOpen();
   }
 

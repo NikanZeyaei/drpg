@@ -1404,7 +1404,9 @@ function render() {
 const setup = {
     size: 5,
     mode: 'elim',
+    /** Hero names per team, in seat order. */
     picks: { A: [], B: [], C: [], D: [] },
+    /** Player names per team, in seat order. */
     pn: { A: [], B: [], C: [], D: [] },
     king: { A: 0, B: 0 },
     ffaN: 3,

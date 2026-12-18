@@ -1443,8 +1443,10 @@ function render() {
 const setup = {
     size: 5,
     mode: 'elim' as GameMode,
-    picks: { A: [], B: [], C: [], D: [] },
-    pn: { A: [], B: [], C: [], D: [] },
+    /** Hero names per team, in seat order. */
+    picks: { A: [], B: [], C: [], D: [] } as Record<TeamId, string[]>,
+    /** Player names per team, in seat order. */
+    pn: { A: [], B: [], C: [], D: [] } as Record<TeamId, string[]>,
     king: { A: 0, B: 0 },
     ffaN: 3,
     slot: null,
