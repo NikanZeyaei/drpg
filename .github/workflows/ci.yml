@@ -1,21 +1,32 @@
-# Runs on every push and pull request: the verification tests, plus a check that you rebuilt after changing the game.
+# Runs on every push and pull request: formatting, lint, type check, the verification tests,
+# plus a check that the compiled/generated files were rebuilt and committed.
 name: tests
 on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - uses: actions/setup-python@v7
         with: { python-version: '3.12' }
+      - run: pnpm install --frozen-lockfile
+      - name: Format
+        run: pnpm fmt:check
+      - name: Lint
+        run: pnpm lint
+      - name: Type check
+        run: pnpm typecheck
       - name: Verification tests
-        run: |
-          node verify/test-core.mjs
-          node verify/test-replay.mjs
-          node verify/test-edge-cases.mjs
+        run: pnpm test
       - name: Build output is up to date
         run: |
-          python3 build.py
-          git diff --exit-code || (echo "::error::Run python3 build.py and commit the result (version stamp, server rules, setup SQL)."; exit 1)
+          pnpm build
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short
+            git diff
+            echo "::error::Run pnpm build and commit the result (compiled app/*.js, version stamp, server rules, setup SQL)."
+            exit 1
+          fi
