@@ -11,7 +11,7 @@ if (typeof SUPABASE_CONFIG === 'undefined')
     anonKey: '',
     missing: true,
   }; /* config.js was not published with the site */
-const online = {
+const online: OnlineState = {
   uidOf: {},
   ver: {},
   hostUid: null,
@@ -38,7 +38,7 @@ const online = {
   hostId: null,
   bus: null,
   tr: null,
-  seats: {} as Record<string, string> /* seat role (A0, B1, …) → client id */,
+  seats: {},
   ping: {},
   pingT: {},
   pingIv: 0,
@@ -53,22 +53,22 @@ const online = {
   okey: '',
   lastCfg: '',
   recorded: null,
-  /* set later in a session */
-  sb: undefined as any /* the Supabase transport, created on first use */,
-  flushing: undefined as boolean,
-  fitting: undefined as boolean,
-  hostStart: undefined as number,
-  pendAt: undefined as number,
-  tt0: undefined as number,
-  toSent: undefined as boolean,
-  verr: undefined as string,
-  rx: undefined as any /* replay context for ruleStep */,
+  /* set later in a session (see OnlineState) */
+  sb: undefined,
+  flushing: undefined,
+  fitting: undefined,
+  hostStart: undefined,
+  pendAt: undefined,
+  tt0: undefined,
+  toSent: undefined,
+  verr: undefined,
+  rx: undefined,
 };
 /* the local (offline) versions; online play wraps them below by reassigning the globals */
 const localFns = { pick, clickCard, upg, render, buildSetup, buildChat, leave, showMenu };
 const sbLoad = () =>
   new Promise<void>((ok, no) => {
-    if (window.supabase && supabase.createClient) return ok();
+    if (window.supabase && 'createClient' in supabase) return ok();
     const e = document.createElement('script');
     e.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
     e.onload = () => ok();
@@ -87,24 +87,34 @@ const sbClient = async (): Promise<SupabaseClient> => {
   }
   return sbCache;
 };
-function sbTransport() {
-  let cl, hb;
+/** One row of drpg_log. */
+interface LogRow {
+  id: number;
+  uid: string;
+  created_at: string;
+  msg: NetPayload & { c: string };
+}
+function sbTransport(): Transport {
+  let cl: SupabaseClient | undefined, hb: number | undefined;
   const init = async () => {
     if (!cl) cl = await sbClient();
     return cl;
   };
   /* seat age comes from the database clock (rpc), so players with wrong local clocks cannot look offline */
-  const seatRows = async (d, c) => {
+  const seatRows = async (
+    d: SupabaseClient,
+    c: string,
+  ): Promise<{ role: string; client: string; age_s: number }[]> => {
     const { data, error } = await d.rpc('drpg_room_seats', { p_code: c });
     if (error) throw error;
     return data || [];
   };
-  const toMap = (rs) => {
-    const m = {};
+  const toMap = (rs: { role: string; client: string; age_s: number }[]) => {
+    const m: Record<string, string> = {};
     for (const r of rs) if (r.age_s < 35) m[r.role] = r.client;
     return m;
   };
-  const beat = (d, c, role, id) => {
+  const beat = (d: SupabaseClient, c: string, role: string, id: string) => {
     clearInterval(hb);
     hb = setInterval(
       () =>
@@ -116,7 +126,11 @@ function sbTransport() {
     );
   };
   /* uid and created_at are written by the database, not by the sender: that is what makes them safe to trust */
-  const wrap = (r) => ({ ...r.msg, _ts: Date.parse(r.created_at), _uid: r.uid });
+  const wrap = (r: LogRow): NetMessage => ({
+    ...r.msg,
+    _ts: Date.parse(r.created_at),
+    _uid: r.uid,
+  });
   return {
     async exists(c) {
       const d = await init(),
@@ -143,14 +157,14 @@ function sbTransport() {
     },
     async open(c, onMsg, onSeats, onStatus, onPing) {
       const d = await init(),
-        seen = new Set(),
-        buf = [];
+        seen = new Set<number>(),
+        buf: LogRow[] = [];
       let ready = false,
         maxId = 0,
         first = true;
       onStatus = onStatus || (() => {});
       onPing = onPing || (() => {});
-      const push = (r) => {
+      const push = (r: LogRow) => {
         if (seen.has(r.id)) return;
         seen.add(r.id);
         if (r.id > maxId) maxId = r.id;
@@ -178,24 +192,28 @@ function sbTransport() {
         .on(
           'postgres_changes',
           { event: 'INSERT', schema: 'public', table: 'drpg_log', filter: 'code=eq.' + c },
-          (p) => (ready ? push(p.new) : buf.push(p.new)),
+          (p) => (ready ? push(p.new as LogRow) : buf.push(p.new as LogRow)),
         )
         .on('postgres_changes', { event: '*', schema: 'public', table: 'drpg_seats' }, async () => {
           try {
             onSeats(toMap(await seatRows(d, c)));
           } catch (e) {}
         });
-      let pch = null;
+      let pch: RealtimeChannel | null = null;
       try {
         pch = d.channel('drpg-ping-' + c);
-        pch.on('broadcast', { event: 'ping' }, (m) => {
-          const p = m && m.payload;
-          if (!p) return;
-          const id = p.client,
-            ms = Number(p.ms);
-          if (typeof id !== 'string' || !id || !isFinite(ms)) return;
-          onPing(id, Math.max(0, Math.min(60000, Math.round(ms))));
-        });
+        pch.on(
+          'broadcast',
+          { event: 'ping' },
+          (m: { payload?: { client?: unknown; ms?: unknown } }) => {
+            const p = m && m.payload;
+            if (!p) return;
+            const id = p.client,
+              ms = Number(p.ms);
+            if (typeof id !== 'string' || !id || !isFinite(ms)) return;
+            onPing(id, Math.max(0, Math.min(60000, Math.round(ms))));
+          },
+        );
         pch.subscribe();
       } catch (e) {
         pch = null;
@@ -222,7 +240,7 @@ function sbTransport() {
       ready = true;
       onSeats(toMap(await seatRows(d, c)));
       return {
-        send: (m) =>
+        send: (m: NetMessage) =>
           d
             .from('drpg_log')
             .insert({ code: c, msg: m })
@@ -230,7 +248,7 @@ function sbTransport() {
               if (r.error) throw r.error;
             }),
         sync: catchUp,
-        ping: (id, ms) => {
+        ping: (id: string, ms: number) => {
           try {
             const p =
               pch &&
@@ -251,7 +269,7 @@ function sbTransport() {
     },
   };
 }
-const mpTr = () =>
+const mpTr = (): Transport | null =>
   window.MP_TRANSPORT ||
   (SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey
     ? (online.sb = online.sb || sbTransport())
@@ -262,7 +280,7 @@ const mpCode = () => {
   for (let i = 0; i < 5; i++) c += a[Math.floor(Math.random() * a.length)];
   return c;
 };
-const opp = () => (online.team == 'A' ? 'B' : 'A');
+const opp = (): TeamId => (online.team == 'A' ? 'B' : 'A');
 const SEATPREF = ['B0', 'A1', 'B1', 'A2', 'B2', 'A3', 'B3', 'A4', 'B4'];
 const SETUP_SQL = `-- DRPG database, complete setup for a NEW project. (Upgrading an existing one? Run upgrade-v3.sql, then upgrade-v4.sql.)
 
@@ -639,8 +657,9 @@ async function auInit() {
 function auAdopt() {
   if (typeof menuUser === 'function') setTimeout(menuUser, 0);
   const n = auName();
-  if (profile.owner && profile.owner !== auth.user.id) return;
-  profile.account = { type: 'account', email: auth.user.email, token: null };
+  const user = auth.user!;
+  if (profile.owner && profile.owner !== user.id) return;
+  profile.account = { type: 'account', email: user.email, token: null };
   if (n) profile.name = n;
   try {
     saveProf();
@@ -659,13 +678,13 @@ async function mpOpen() {
   try {
     await auInit();
   } catch (e) {
-    b.innerHTML = `<p style="color:var(--b)">Connection failed: ${esc(e.message)}</p>`;
+    b.innerHTML = `<p style="color:var(--b)">Connection failed: ${esc((e as Error).message)}</p>`;
     return;
   }
   if (needLogin()) return auForm();
   b.innerHTML =
     mpRejoinCard() +
-    `${window.MP_TRANSPORT ? '' : `<div class=card style="margin-bottom:14px">Signed in as <b>${esc(auName())}</b> <span class=st>${esc(auth.user.email || '')}</span> <button onclick="frOpen()" style="margin-left:8px;padding:4px 12px">Friends</button> <button onclick="auOut()" style="margin-left:8px;padding:4px 12px">Log out</button></div>`}<p>One player creates a room and shares the code; the other joins with it. You play on separate devices, each controlling one team.</p><div class=btns><button class="go" onclick="mpCreate()">Create room</button></div><div class=btns style="margin-top:14px"><input id="mpc" maxlength=5 placeholder="ROOM CODE" style="width:150px;text-transform:uppercase;letter-spacing:4px"><button onclick="mpJoin()">Join room</button></div><p id="mpErr" style="color:var(--b);margin-top:10px"></p>`;
+    `${window.MP_TRANSPORT ? '' : `<div class=card style="margin-bottom:14px">Signed in as <b>${esc(auName())}</b> <span class=st>${esc(auth.user!.email || '')}</span> <button onclick="frOpen()" style="margin-left:8px;padding:4px 12px">Friends</button> <button onclick="auOut()" style="margin-left:8px;padding:4px 12px">Log out</button></div>`}<p>One player creates a room and shares the code; the other joins with it. You play on separate devices, each controlling one team.</p><div class=btns><button class="go" onclick="mpCreate()">Create room</button></div><div class=btns style="margin-top:14px"><input id="mpc" maxlength=5 placeholder="ROOM CODE" style="width:150px;text-transform:uppercase;letter-spacing:4px"><button onclick="mpJoin()">Join room</button></div><p id="mpErr" style="color:var(--b);margin-top:10px"></p>`;
 }
 function auForm() {
   const up = auth.mode == 'up';
@@ -709,24 +728,29 @@ async function auSubmit0() {
     } else {
       const { data, error } = await d.auth.signInWithPassword({ email: em, password: pw });
       if (error) return mpErr(error.message);
-      auth.user = data.session.user;
+      auth.user = data.session!.user;
     }
     auAdopt();
     mpOpen();
   } catch (e) {
-    mpErr('Connection failed: ' + e.message);
+    mpErr('Connection failed: ' + (e as Error).message);
   }
 }
 
 /* ---- cloud profile: one row per account in drpg_profiles; this device keeps a local copy and syncs it ---- */
-const cloudSync = { state: 'idle', t: null, loading: false };
+const cloudSync = {
+  state: 'idle' as 'idle' | 'saving' | 'saved' | 'error',
+  /** Pending save timer. */
+  t: null as number | null,
+  loading: false,
+};
 const clText = () =>
   ({
     saving: 'Saving to your account…',
     saved: 'Synced to your account',
     error: 'Could not sync, will retry on your next change',
-  })[cloudSync.state] || '';
-function clState(st) {
+  })[cloudSync.state as 'saving'] || '';
+function clState(st: typeof cloudSync.state) {
   cloudSync.state = st;
   const e = $('#pfSync');
   if (e) e.textContent = clText();
@@ -742,7 +766,7 @@ const cloudData = () => ({
 });
 function cloudQueue() {
   if (!auth.user || cloudSync.loading) return;
-  clearTimeout(cloudSync.t);
+  clearTimeout(cloudSync.t ?? undefined);
   clState('saving');
   cloudSync.t = setTimeout(() => {
     cloudSync.t = null;
@@ -754,7 +778,7 @@ async function cloudPush() {
   try {
     const d = await sbClient(),
       r = await d.from('drpg_profiles').upsert({
-        user_id: auth.user.id,
+        user_id: auth.user!.id,
         username: auName(),
         data: cloudData(),
         updated_at: new Date().toISOString(),
@@ -773,10 +797,13 @@ async function cloudFlush() {
     await cloudPush();
   }
 }
-function clMerge(a, b) {
+function clMerge(a: Profile, b: Profile): Profile {
   const o = { ...a };
   o.stats = { ...a.stats };
-  for (const k in b.stats) o.stats[k] = (o.stats[k] || 0) + b.stats[k];
+  for (const k in b.stats) {
+    const key = k as keyof ProfileStats;
+    o.stats[key] = (o.stats[key] || 0) + b.stats[key];
+  }
   o.online = {
     played: (a.online.played || 0) + (b.online ? b.online.played : 0),
     wins: (a.online.wins || 0) + (b.online ? b.online.wins : 0),
@@ -800,10 +827,10 @@ async function cloudLoad() {
       uid = auth.user.id,
       r = await d.from('drpg_profiles').select('data').eq('user_id', uid).maybeSingle();
     if (r.error) throw r.error;
-    const cloud = r.data && r.data.data,
+    const cloud: Partial<Profile> | null = r.data && r.data.data,
       local = profile,
       guest = !local.owner && local.stats.played > 0;
-    let next;
+    let next: Profile;
     if (cloud) {
       next = Object.assign(defProfile(), cloud);
       next.stats = Object.assign(defProfile().stats, cloud.stats || {});
@@ -822,7 +849,7 @@ async function cloudLoad() {
     next.id = local.id;
     next.owner = uid;
     next.name = auName();
-    next.account = { type: 'account', email: auth.user.email, token: null };
+    next.account = { type: 'account', email: auth.user!.email, token: null };
     profile = next;
     saveProf();
     if (setup.pn.A[0] !== undefined) setup.pn.A[0] = profile.name;
@@ -835,7 +862,7 @@ async function cloudLoad() {
   if (push) await cloudPush();
   if (!$('#profile').hidden) drawProfile();
 }
-async function auOut(fromProfile) {
+async function auOut(fromProfile?: boolean) {
   try {
     await cloudFlush();
   } catch (e) {}
@@ -854,7 +881,7 @@ async function auOut(fromProfile) {
   if (fromProfile === true) drawProfile();
   else mpOpen();
 }
-const mpErr = (t) => {
+const mpErr = (t: string) => {
   const e = $('#mpErr');
   if (e) e.textContent = t;
 };
@@ -862,19 +889,19 @@ const mpErr = (t) => {
    the team captain (the lowest-numbered seated player of that team), so a 2-player 5v5 still works. The host always holds A0.
    Everything that changes the game goes through the room log and is applied in log order by every client (own moves included),
    so late/rejoining clients can replay the log from the start seed and arrive at exactly the same state. */
-const nmOf = (c) => online.nm[c] || 'Player';
-const seatOf = (c) => Object.keys(online.seats).find((r) => online.seats[r] === c);
-const captain = (t) => {
+const nmOf = (c: string) => online.nm[c] || 'Player';
+const seatOf = (c: string) => Object.keys(online.seats).find((r) => online.seats[r] === c);
+const captain = (t: TeamId) => {
   for (let i = 0; i < 5; i++) if (online.seats[t + i]) return online.seats[t + i];
   return online.hostId;
 };
-const ctlOf = (t, i) => online.seats[t + i] || captain(t);
-const ctlU = (u) => online.ctl[u.minion ? u.owner : u.id];
-const mpLive = (c) => Object.values(online.seats).includes(c);
+const ctlOf = (t: TeamId, i: number) => online.seats[t + i] || captain(t);
+const ctlU = (u: Unit) => online.ctl[u.minion ? u.owner! : u.id];
+const mpLive = (c: string) => Object.values(online.seats).includes(c);
 function mpPingDraw() {
   const T = Date.now();
   document.querySelectorAll('[data-ping]').forEach((e) => {
-    const c = e.getAttribute('data-ping'),
+    const c = e.getAttribute('data-ping')!,
       ms = online.ping[c],
       t = online.pingT[c];
     if (ms == null || !t || T - t > 16000) {
@@ -887,18 +914,19 @@ function mpPingDraw() {
     e.textContent = '● ' + ms + ' ms';
   });
 }
-const plink = (c) => `<a class=plink onclick="mpProfile('${c}')">${esc(nmOf(c))}</a>`;
-const pingTag = (c) => `<span class="ping none" data-ping="${esc(c)}">● —</span>`;
+const plink = (c: string) => `<a class=plink onclick="mpProfile('${c}')">${esc(nmOf(c))}</a>`;
+const pingTag = (c: string) => `<span class="ping none" data-ping="${esc(c)}">● —</span>`;
 /* ---- connection state, saved session, reliable outbox ---- */
 const PROTO = 3;
-const myVersion = () => ({
+const myVersion = (): VersionInfo => ({
   rules: typeof BUILD != 'undefined' ? BUILD.rules : 'dev',
   proto: PROTO,
   app: typeof BUILD != 'undefined' ? BUILD.app : 'dev',
 });
-const verBad = (v) => !v || v.rules !== myVersion().rules || v.proto !== PROTO;
+const verBad = (v: VersionInfo | null | undefined) =>
+  !v || v.rules !== myVersion().rules || v.proto !== PROTO;
 const ROOM_KEY = 'drpg-mp';
-const mpSaved = () => {
+const mpSaved = (): SavedRoom | null => {
   try {
     const o = JSON.parse(localStorage.getItem(ROOM_KEY) || 'null');
     return o && Date.now() - o.t < 3 * 3600e3 ? o : null;
@@ -927,7 +955,7 @@ const mpUnsave = () => {
   } catch (e) {}
 };
 const NET_LABELS = { online: '● Connected', connecting: '◌ Reconnecting…', offline: '○ Offline' };
-function mpNetSet(st) {
+function mpNetSet(st: NetStatus) {
   online.net = st;
   mpNetDraw();
 }
@@ -986,7 +1014,7 @@ addEventListener('offline', () => {
   if (online.on) mpNetSet('offline');
 });
 let msgCount = 0;
-function mpSend(m) {
+function mpSend(m: NetPayload) {
   if (!online.bus) return;
   online.out.push({
     ...m,
@@ -1020,36 +1048,37 @@ async function mpCreate0() {
   if (needLogin()) return mpOpen();
   try {
     mpErr('Creating…');
-    let code,
+    let code: string,
       tries = 0;
     do {
       code = mpCode();
       if (++tries > 6) return mpErr('Could not find a free room code, try again');
-    } while (await online.tr.exists(code));
-    if (!(await online.tr.claim(code, 'A0', online.id)))
+    } while (await online.tr!.exists(code));
+    if (!(await online.tr!.claim(code, 'A0', online.id)))
       return mpErr('Room code was just taken, try again');
     await mpEnter(code, 'A0');
   } catch (e) {
-    mpErr('Connection failed: ' + e.message);
+    mpErr('Connection failed: ' + (e as Error).message);
   }
 }
-async function mpJoin0(codeArg) {
+async function mpJoin0(codeArg?: string) {
   if (needLogin()) return mpOpen();
   const code = (codeArg || $('#mpc').value || '').trim().toUpperCase();
   if (code.length != 5) return mpErr('Enter the 5-letter room code');
   try {
     mpErr('Joining…');
-    if (!(await online.tr.exists(code))) return mpErr('Room not found');
+    const tr = online.tr!;
+    if (!(await tr.exists(code))) return mpErr('Room not found');
     let seat = null;
     for (const r of SEATPREF)
-      if (await online.tr.claim(code, r, online.id)) {
+      if (await tr.claim(code, r, online.id)) {
         seat = r;
         break;
       }
     if (!seat) return mpErr('That room is full');
     await mpEnter(code, seat);
   } catch (e) {
-    mpErr('Connection failed: ' + e.message);
+    mpErr('Connection failed: ' + (e as Error).message);
   }
 }
 async function mpRejoin0() {
@@ -1061,7 +1090,7 @@ async function mpRejoin0() {
     mpErr('Rejoining…');
     online.id = sv.id;
     online.tr = mpTr();
-    if (!(await online.tr.claim(sv.code, sv.seat, sv.id))) {
+    if (!(await online.tr!.claim(sv.code, sv.seat, sv.id))) {
       online.id = old;
       mpUnsave();
       mpOpen();
@@ -1071,7 +1100,7 @@ async function mpRejoin0() {
   } catch (e) {
     online.id = old;
     online.on = false;
-    mpErr('Connection failed: ' + e.message);
+    mpErr('Connection failed: ' + (e as Error).message);
   }
 }
 const mpRejoinCard = () => {
@@ -1081,7 +1110,7 @@ const mpRejoinCard = () => {
     : '';
 };
 /* loading feedback: the pressed button shows a spinner, and a full-screen overlay appears if the wait is long */
-const _btn = (sel) => document.querySelector('#mpBody ' + sel);
+const _btn = (sel: string) => document.querySelector<HTMLButtonElement>('#mpBody ' + sel);
 async function auSubmit() {
   const b = _btn('.btns button.go'),
     up = auth.mode == 'up';
@@ -1110,14 +1139,14 @@ async function mpJoin() {
     Load.busy(b, false);
   }
 }
-async function mpJoinCode(code) {
+async function mpJoinCode(code: string) {
   if (needLogin()) return mpOpen();
   try {
     if (online.on) mpClose();
     await mpOpen();
     await Load.run('Joining the room…', { sub: 'Connecting to the server' }, () => mpJoin0(code));
   } catch (e) {
-    mpErr('Connection failed: ' + e.message);
+    mpErr('Connection failed: ' + (e as Error).message);
   }
 }
 async function mpRejoin() {
@@ -1133,7 +1162,7 @@ function mpForget() {
   mpUnsave();
   mpOpen();
 }
-function mpProf() {
+function mpProf(): PublicProfile {
   const s = profile.stats,
     hs = Object.entries(profile.heroes).sort((a, b) => b[1].played - a[1].played);
   return {
@@ -1150,7 +1179,7 @@ function mpProf() {
     fav: hs[0] ? hs[0][0] : '',
   };
 }
-async function mpEnter(code, seat, rejoin?: boolean) {
+async function mpEnter(code: string, seat: string, rejoin?: boolean) {
   mpPingStop();
   Object.assign(online, {
     on: true,
@@ -1193,29 +1222,29 @@ async function mpEnter(code, seat, rejoin?: boolean) {
   if (!rejoin) {
     setup.mode = 'elim';
     setup.size = Math.max(2, Math.min(setup.size || 3, 5));
-    setup.pn[online.team][+seat[1]] = profile.name || 'Player';
+    setup.pn[seat[0]][+seat[1]] = profile.name || 'Player';
   }
   mpSave();
-  let real = null,
-    ok,
-    fail;
-  const ready = new Promise((a, b) => {
+  let real: RoomLink | null = null,
+    ok!: () => void,
+    fail!: (e: unknown) => void;
+  const ready = new Promise<void>((a, b) => {
     ok = a;
     fail = b;
   });
   ready.catch(() => {});
   online.bus = {
-    send: (m) => ready.then(() => real.send(m)),
+    send: (m) => ready.then(() => real!.send(m)),
     close: () => real && real.close(),
     sync: () => real && real.sync && real.sync(),
     ping: (id, ms) => real && real.ping && real.ping(id, ms),
   };
   try {
-    if (online.tr.hostUid) online.hostUid = await online.tr.hostUid(code);
+    if (online.tr!.hostUid) online.hostUid = await online.tr!.hostUid(code);
   } catch (e) {}
-  let h;
+  let h: RoomLink;
   try {
-    h = await online.tr.open(
+    h = await online.tr!.open(
       code,
       mpMsg,
       (seats) => {
@@ -1263,7 +1292,7 @@ async function mpEnter(code, seat, rejoin?: boolean) {
   mpBars();
 }
 /* ---- inbound messages: the room log is replayed in order for everybody ---- */
-function mpMsg(m) {
+function mpMsg(m: NetMessage) {
   if (!m || !online.on) return;
   /* when the database supplies the sender's account (_uid), a client id belongs to the first account that used it; anything else is a forgery */
   if (m._uid) {
@@ -1307,7 +1336,7 @@ function mpMsg(m) {
       setup.pn[it.team][it.i] = it.pn;
     }
     for (const t in m.tn) online.tn[t] = m.tn[t];
-    for (const t in m.king) setup.king[t] = m.king[t];
+    for (const t in m.king) setup.king[t as 'A'] = m.king[t];
     if (lobby()) buildSetup();
   } else if (m.t == 'ready') {
     online.rd[m.c] = !!m.v;
@@ -1316,8 +1345,8 @@ function mpMsg(m) {
   } else if (m.t == 'cfg' && (!online.host || online.hist)) {
     setup.mode = m.mode;
     setup.size = m.size;
-    $('#goal').value = m.goal;
-    $('#xp').value = m.xp;
+    $('#goal').value = String(m.goal);
+    $('#xp').value = String(m.xp);
     $('#ttl').value = String(m.ttl || 0);
     if (!online.hist) {
       mpUnready();
@@ -1351,24 +1380,24 @@ function mpUnready() {
     mpSend({ t: 'ready', v: false });
   }
 }
-function mpCfg() {
+function mpCfg(): { t: 'cfg' } & RoomCfg {
   return {
     t: 'cfg',
     mode: setup.mode,
     size: setup.size,
     goal: +$('#goal').value || 20,
     xp: +$('#xp').value || 25,
-    ttl: +($('#ttl') || {}).value || 0,
+    ttl: +($('#ttl') || { value: '' }).value || 0,
   };
 }
 /* send what this player controls (hero picks, names) so everyone's lobby matches */
 function mpSync() {
   if (!online.on || online.started || !online.seat || online.hist) return;
   const n = setup.size,
-    items = [],
-    tn = {},
-    king = {},
-    own = [];
+    items: SlotItem[] = [],
+    tn: Record<TeamId, string> = {},
+    king: Record<TeamId, number> = {},
+    own: SlotItem[] = [];
   for (const t of 'AB') {
     for (let i = 0; i < n; i++)
       if (ctlOf(t, i) === online.id) {
@@ -1386,7 +1415,7 @@ function mpSync() {
       const el = $('#name' + t);
       tn[t] = el ? el.value : online.tn[t];
       online.tn[t] = tn[t];
-      king[t] = setup.king[t] || 0;
+      king[t] = setup.king[t as 'A'] || 0;
     }
   }
   const key = JSON.stringify({ items, tn, king }),
@@ -1408,19 +1437,19 @@ function mpSync() {
   mpBars();
 }
 /* move to another seat (also used when the host shrinks the team size under you) */
-async function mpMove(role) {
+async function mpMove(role: string) {
   if (online.started || !online.on || online.host || online.seats[role]) return false;
   try {
-    if (!(await online.tr.claim(online.code, role, online.id))) return false;
-    const old = online.seat;
+    if (!(await online.tr!.claim(online.code, role, online.id))) return false;
+    const old = online.seat!;
     online.seat = role;
     online.team = role[0];
     online.seats[role] = online.id;
     delete online.seats[old];
     try {
-      online.tr.release(online.code, old);
+      online.tr!.release(online.code, old);
     } catch (e) {}
-    setup.pn[online.team][+role[1]] = profile.name || 'Player';
+    setup.pn[role[0]][+role[1]] = profile.name || 'Player';
     online.sent = '';
     mpUnready();
     mpSave();
@@ -1441,8 +1470,8 @@ async function mpFit() {
   )
     return;
   online.fitting = true;
-  const cand = [];
-  for (const t of [online.team, opp()]) for (let i = 0; i < setup.size; i++) cand.push(t + i);
+  const cand: string[] = [];
+  for (const t of [online.team!, opp()]) for (let i = 0; i < setup.size; i++) cand.push(t + i);
   for (const r of cand) {
     if (online.seats[r]) continue;
     if (await mpMove(r)) break;
@@ -1452,10 +1481,10 @@ async function mpFit() {
 function mpCan() {
   const n = setup.size,
     cl = [...new Set(Object.values(online.seats))],
-    wait = [];
+    wait: string[] = [];
   for (const c of cl) {
     if (c === online.hostId) continue;
-    const r = seatOf(c);
+    const r = seatOf(c)!;
     if (+r[1] >= n) wait.push(nmOf(c) + ' (needs a seat)');
     else if (online.ver[c] && verBad(online.ver[c]))
       wait.push(nmOf(c) + ' (needs to update the game)');
@@ -1465,7 +1494,7 @@ function mpCan() {
   return { ok: !wait.length && hasB && cl.length > 1, wait, hasB, count: cl.length };
 }
 /* ---- profile popup: a player's public summary, sent along with their hello ---- */
-function mpProfile(c) {
+function mpProfile(c: string) {
   const p = online.pf[c],
     nm = nmOf(c),
     r =
@@ -1477,7 +1506,7 @@ function mpProfile(c) {
           })()
         : ''),
     live = mpLive(c) || c === online.id,
-    tile = (l, v) => `<div class=pt><b>${v}</b><span>${l}</span></div>`;
+    tile = (l: string, v: string | number) => `<div class=pt><b>${v}</b><span>${l}</span></div>`;
   let h = `<div class=pfhead><div class=pfav>${p && HEROES[p.avatar] ? sprite(p.avatar) : ''}</div><div><h1 style="margin:0">${esc(nm)}${c === online.id ? ' (you)' : ''}</h1><div class=st>${esc((p && p.tagline) || '')}</div><div class=st>${live ? '● Connected' : '○ Offline'}${r ? ' · Team ' + esc(String(r)[0]) : ''}${c === online.hostId ? ' · host' : ''}</div></div></div>`;
   if (p) {
     const kd = (p.deaths ? p.kills / p.deaths : p.kills).toFixed(2);
@@ -1504,13 +1533,13 @@ function mpProfile(c) {
       },
     );
 }
-function mpProfileUnit(id) {
+function mpProfileUnit(id: number) {
   const u = game && game.units[id];
   const c = u && ctlU(u);
   if (c) mpProfile(c);
 }
-const mpPlayers = (t) => {
-  const out = [];
+const mpPlayers = (t: TeamId) => {
+  const out: string[] = [];
   if (!game) return out;
   for (const u of game.units) {
     if (u.minion || u.team !== t) continue;
@@ -1535,7 +1564,7 @@ function mpTurnWatch() {
   }
   const lim = mpLimit();
   if (!lim || online.toSent) return;
-  const el = (Date.now() - online.tt0) / 1000,
+  const el = (Date.now() - online.tt0!) / 1000,
     live = [...new Set(Object.values(online.seats))].sort(),
     rank = Math.max(0, live.indexOf(online.id));
   if (el > lim + rank * 1.2) {
@@ -1554,7 +1583,7 @@ function mpTick() {
     e.textContent = '';
     return;
   }
-  const left = Math.max(0, Math.ceil(l - (Date.now() - online.tt0) / 1000));
+  const left = Math.max(0, Math.ceil(l - (Date.now() - online.tt0!) / 1000));
   e.textContent = `⏱ ${left}s`;
   e.className = left <= 10 ? 'low' : '';
 }
@@ -1567,7 +1596,7 @@ function mpBars() {
     return;
   }
   const can = mpCan(),
-    roster = (t) =>
+    roster = (t: TeamId) =>
       Object.keys(online.seats)
         .filter((r) => r[0] == t)
         .sort()
@@ -1580,7 +1609,7 @@ function mpBars() {
         )
         .join(', ') || '-';
   b.hidden = false;
-  b.innerHTML = `${netHtml()} Room <b>${online.code}</b> · you are <b>Team ${online.team}</b>, seat ${+online.seat[1] + 1}${online.host ? ' (host)' : ''} · ${can.count} player${can.count == 1 ? '' : 's'} · v${esc(myVersion().app)}<br><span class=st>Team A: ${roster('A')} · Team B: ${roster('B')}</span>${online.host ? `<br><span class=st>${!can.hasB ? 'Waiting for a player on Team B' : can.wait.length ? 'Waiting on: ' + esc(can.wait.join(', ')) : 'Everyone is ready'}</span>` : ''}${online.on && !online.started ? ' <button class="fr-lobby" onclick="frOpen()">Invite friends</button>' : ''}`;
+  b.innerHTML = `${netHtml()} Room <b>${online.code}</b> · you are <b>Team ${online.team}</b>, seat ${+online.seat![1] + 1}${online.host ? ' (host)' : ''} · ${can.count} player${can.count == 1 ? '' : 's'} · v${esc(myVersion().app)}<br><span class=st>Team A: ${roster('A')} · Team B: ${roster('B')}</span>${online.host ? `<br><span class=st>${!can.hasB ? 'Waiting for a player on Team B' : can.wait.length ? 'Waiting on: ' + esc(can.wait.join(', ')) : 'Everyone is ready'}</span>` : ''}${online.on && !online.started ? ' <button class="fr-lobby" onclick="frOpen()">Invite friends</button>' : ''}`;
   const g = $('#goBtn');
   if (g) {
     g.onclick = mpGo;
@@ -1615,7 +1644,7 @@ function mpBars() {
       : online.ended
         ? '<b>Match ended</b>'
         : (cu && !winner()
-            ? `Online · you are <b>Team ${online.team}</b> · ${mine ? '<b>your turn</b>' : `waiting for ${plink(c)}${off ? ' (offline)' : ''} to play ${esc(cu.name)}`} <span id="mptm"></span>${take ? ' <button onclick="mpTakeover()" style="padding:4px 12px;margin-left:8px">Take over</button>' : ''}`
+            ? `Online · you are <b>Team ${online.team}</b> · ${mine ? '<b>your turn</b>' : `waiting for ${plink(c!)}${off ? ' (offline)' : ''} to play ${esc(cu.name)}`} <span id="mptm"></span>${take ? ' <button onclick="mpTakeover()" style="padding:4px 12px;margin-left:8px">Take over</button>' : ''}`
             : `Online · you are <b>Team ${online.team}</b>`) +
           (winner() && vsText()
             ? `<br><b>${vsText()}</b>${online.vstate && online.vstate != 'checking' && online.vstate != 'verified' ? ' <button onclick="mpVerify()" style="padding:3px 10px;margin-left:8px">Retry verification</button>' : ''}`
@@ -1680,7 +1709,7 @@ async function mpVerify() {
   if (!$('#profile').hidden) drawProfile();
 }
 const vsText = () =>
-  ({
+  (<Record<string, string>>{
     checking: '<span class=spin></span> Verifying the result…',
     verified: '✔ Result verified by the server',
     rejected: '⚠ Result could not be verified' + (online.verr ? ' (' + esc(online.verr) + ')' : ''),
@@ -1690,14 +1719,18 @@ const vsText = () =>
       ' — try again later',
     unavailable: 'Result not verified (verification is not set up on this server)',
   })[online.vstate] || '';
-const verifiedStats = { own: null, busy: false };
-async function statsOf(uid) {
+const verifiedStats = {
+  /** My verified record: null until loaded, false when there is none. */
+  own: null as VerifiedStats | false | null,
+  busy: false,
+};
+async function statsOf(uid: string): Promise<VerifiedStats | null> {
   const d = await sbClient(),
     r = await d.from('drpg_stats').select('*').eq('user_id', uid).maybeSingle();
   return r.data || null;
 }
-const vTiles = (s) => {
-  const t = (l, v) => `<div class=pt><b>${v}</b><span>${l}</span></div>`;
+const vTiles = (s: VerifiedStats) => {
+  const t = (l: string, v: string | number) => `<div class=pt><b>${v}</b><span>${l}</span></div>`;
   return (
     t('Verified matches', s.played) +
     t('Verified wins', s.wins) +
@@ -1738,7 +1771,7 @@ function verifiedBlock() {
 function mpTakeover() {
   const u = game && game.cur;
   if (!u || !online.started) return;
-  mpSend({ t: 'ctl', unit: u.minion ? u.owner : u.id, to: online.id });
+  mpSend({ t: 'ctl', unit: u.minion ? u.owner! : u.id, to: online.id });
 }
 function mpGo() {
   if (!online.on) return start();
@@ -1754,23 +1787,28 @@ function mpGo() {
   if (!can.ok) return;
   mpSync();
   const n = setup.size,
-    snap = { cfg: mpCfg(), ctl: {} };
+    snap = { cfg: mpCfg(), ctl: {} } as StartSnap;
   for (const t of 'AB') {
     const p = setup.picks[t].slice(0, n);
     if (new Set(p).size < p.length)
       return ($('#err').textContent = `Team ${t} has duplicate heroes!`);
-    const pn = [];
+    const pn: string[] = [];
     for (let i = 0; i < n; i++) {
-      const c = ctlOf(t, i);
+      const c = ctlOf(t, i)!;
       snap.ctl[t + i] = c;
       pn.push((setup.pn[t][i] || nmOf(c)).slice(0, 16));
     }
-    snap[t] = { name: online.tn[t] || 'Team ' + t, picks: p, pn, king: setup.king[t] || 0 };
+    snap[t as 'A'] = {
+      name: online.tn[t] || 'Team ' + t,
+      picks: p,
+      pn,
+      king: setup.king[t as 'A'] || 0,
+    };
   }
   online.hostStart = 1;
   mpSend({ t: 'start', seed: Math.floor(Math.random() * 4294967296), snap, v: myVersion() });
 }
-function mpBegin(m) {
+function mpBegin(m: Extract<NetMessage, { t: 'start' }>) {
   if (online.started) return;
   if (online.hostUid && m._uid && m._uid !== online.hostUid) return;
   if (m.v && verBad(m.v)) {
@@ -1795,12 +1833,12 @@ function mpBegin(m) {
   online.hostId = m.c;
   setup.mode = n.cfg.mode;
   setup.size = sz;
-  $('#goal').value = n.cfg.goal;
-  $('#xp').value = n.cfg.xp;
+  $('#goal').value = String(n.cfg.goal);
+  $('#xp').value = String(n.cfg.xp);
   for (const q of 'AB') {
-    setup.picks[q] = n[q].picks.slice();
-    setup.pn[q] = n[q].pn.slice();
-    setup.king[q] = n[q].king;
+    setup.picks[q] = n[q as 'A'].picks.slice();
+    setup.pn[q] = n[q as 'A'].pn.slice();
+    setup.king[q as 'A'] = n[q as 'A'].king;
   }
   online.ctl = {};
   for (let i = 0; i < sz; i++) {
@@ -1812,7 +1850,7 @@ function mpBegin(m) {
   online.afk = {};
   online.rx = {
     ctl: online.ctl,
-    hostId: online.hostId,
+    hostId: m.c,
     limit: online.limit,
     afk: online.afk,
     lastTs: m._ts || 0,
@@ -1830,7 +1868,7 @@ function mpBegin(m) {
   mpSave();
   $('#setup').hidden = false;
   buildSetup();
-  for (const q of 'AB') $('#name' + q).value = n[q].name;
+  for (const q of 'AB') $('#name' + q).value = n[q as 'A'].name;
   seedRng(m.seed);
   online.hostStart = 0;
   if (!online.ff) Load.show('Starting the match…', { delay: 150 });
@@ -1839,10 +1877,14 @@ function mpBegin(m) {
   });
   mpBars();
 }
+type Move = 'pick' | 'clickCard' | 'upg';
+/** Runs a move with the offline function (the moves take one number each). */
+const runMove = (f: string, a: unknown[]) =>
+  (localFns[f as Move] as (...args: unknown[]) => void | Promise<void>)(...a);
 /* gate the in-game inputs: only the player who controls the hero whose turn it is may act. A move is only sent here; it is applied
    (by everyone, including the sender) when it comes back through the room log, which keeps the order identical everywhere. */
-function mpAct(f, a) {
-  if (!online.on || !online.started) return localFns[f](...a);
+function mpAct(f: Move, a: number[]) {
+  if (!online.on || !online.started) return runMove(f, a);
   const u = game && game.cur;
   if (
     !u ||
@@ -1859,9 +1901,9 @@ function mpAct(f, a) {
   online.pendAt = Date.now();
   mpSend({ t: 'act', f, a, k: game.tick });
 }
-globalThis.pick = (i) => mpAct('pick', [i]);
-globalThis.clickCard = (id) => mpAct('clickCard', [id]);
-globalThis.upg = (i) => mpAct('upg', [i]);
+globalThis.pick = (i: number) => mpAct('pick', [i]);
+globalThis.clickCard = (id: number) => mpAct('clickCard', [id]);
+globalThis.upg = (i: number) => mpAct('upg', [i]);
 function mpFFcheck() {
   if (!online.ff || online.hist || !game || game.busy) return;
   online.ff = false;
@@ -1876,7 +1918,7 @@ function mpFFcheck() {
 }
 setInterval(() => {
   if (!online.on || !online.started || !game) return;
-  if (online.pend && Date.now() - online.pendAt > 10000) online.pend = false;
+  if (online.pend && Date.now() - online.pendAt! > 10000) online.pend = false;
   mpTurnWatch();
   const m = online.q[0];
   if (!m) {
@@ -1884,9 +1926,9 @@ setInterval(() => {
     return;
   }
   /* whether a move applies, waits or is dropped is decided by ruleStep in engine.js (the server replay uses the same function) */
-  const r = ruleStep(m, online.rx, (f, a) => localFns[f](...a));
+  const r = ruleStep(m, online.rx!, runMove);
   if (r.st == 'wait') {
-    if (!game.busy && m.t != 'ctl' && Date.now() - m.t0 > 8000) {
+    if (!game.busy && m.t != 'ctl' && Date.now() - m.t0! > 8000) {
       online.q.shift();
       if (m.c === online.id) online.pend = false;
     }
@@ -1910,14 +1952,14 @@ setInterval(() => {
     if (r.who === online.id) online.pend = false;
   } else if (m.c === online.id) online.pend = false;
 }, 60);
-function uiSay(t) {
+function uiSay(t: string) {
   const u = speaker();
   if (!u) return;
   if (online.on && online.started) mpSend({ t: 'chat', id: u.id, text: String(t).slice(0, 60) });
   say(u, t);
 }
-globalThis.render = function () {
-  const r = localFns.render.apply(this, arguments);
+globalThis.render = function (this: unknown) {
+  const r = localFns.render.call(this);
   if (online.on && online.started) mpBars();
   return r;
 };
@@ -2007,7 +2049,7 @@ function mpClose() {
   if (online.bus) {
     try {
       mpSend({ t: 'leave' });
-      if (online.seat) online.tr.release(online.code, online.seat, true);
+      if (online.seat) online.tr!.release(online.code, online.seat, true);
       setTimeout(() => {
         try {
           if (online.bus) online.bus.close();

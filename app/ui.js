@@ -79,7 +79,10 @@ const Load = (() => {
     return { sk, show, hide, busy, run, ready };
 })();
 let screenEpoch = 0;
-/** querySelector shorthand. Defaults to HTMLInputElement because most lookups read .value/.disabled/.hidden. */
+/** querySelector shorthand for elements the page always has (index.html, or the screen being
+    drawn), so the result is typed as found. Where an element may be missing, keep the null check
+    (or use document.querySelector, typed `| null`). Defaults to HTMLInputElement because most
+    lookups read .value/.disabled/.hidden. */
 const $ = (s) => document.querySelector(s), sleep = (ms) => {
     const e = screenEpoch;
     return new Promise((r) => setTimeout(() => {

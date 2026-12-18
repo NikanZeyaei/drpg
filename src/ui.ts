@@ -76,8 +76,11 @@ const Load = (() => {
   return { sk, show, hide, busy, run, ready };
 })();
 let screenEpoch = 0;
-/** querySelector shorthand. Defaults to HTMLInputElement because most lookups read .value/.disabled/.hidden. */
-const $ = <T extends Element = HTMLInputElement>(s: string) => document.querySelector<T>(s),
+/** querySelector shorthand for elements the page always has (index.html, or the screen being
+    drawn), so the result is typed as found. Where an element may be missing, keep the null check
+    (or use document.querySelector, typed `| null`). Defaults to HTMLInputElement because most
+    lookups read .value/.disabled/.hidden. */
+const $ = <T extends Element = HTMLInputElement>(s: string) => document.querySelector<T>(s) as T,
   sleep = (ms) => {
     const e = screenEpoch;
     return new Promise<void>((r) =>
@@ -841,7 +844,7 @@ function gtab(t) {
 }
 /* ---------- Profile (local for now; shaped so an account/sync layer can plug in later) ---------- */
 const PROFILE_KEY = 'drpg_profile';
-const defProfile = () => ({
+const defProfile = (): Profile => ({
   v: 1,
   id: 'local-' + Math.random().toString(36).slice(2, 10),
   created: Date.now(),
@@ -861,10 +864,10 @@ const defProfile = () => ({
     mvps: 0,
   },
   online: { played: 0, wins: 0 },
-  heroes: {} as Record<string, { played: number; wins: number }>,
+  heroes: {},
   history: [],
 });
-let profile: ReturnType<typeof defProfile> & { owner?: string } = (() => {
+let profile: Profile = (() => {
   try {
     const o = JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'),
       d = defProfile(),
