@@ -39,7 +39,8 @@
         if (!document.getElementById('friends').hidden)
             frRender();
     }
-    async function frRefresh(_render) {
+    /* reloads handle, friends and invites; redraws the open panel unless the caller is going to (render = false) */
+    async function frRefresh(render = true) {
         if (!auth.user)
             return;
         try {
@@ -71,7 +72,7 @@
         catch (e) {
             friendsState.err = frErr(e);
         }
-        if (!document.getElementById('friends').hidden && auth.user)
+        if (render && !document.getElementById('friends').hidden && auth.user)
             frRender();
         frToastNewest();
     }
@@ -96,7 +97,7 @@
         }
         catch (e) { }
     }
-    async function frStart() {
+    async function frStart(render = true) {
         if (window.MP_TRANSPORT || !SUPABASE_CONFIG.url || !auth.user)
             return;
         const uid = auth.user.id;
@@ -113,7 +114,7 @@
             friendsState.toast = null;
         }
         friendsState.uid = uid;
-        await frRefresh(false);
+        await frRefresh(render);
         if (!friendsState.err && friendsState.handle)
             await frListen(uid);
         frToastNewest();
@@ -462,7 +463,8 @@
         }
         catch (e) { }
         if (auth.user) {
-            await frStart();
+            /* keep 'Loading…' up until everything is in, then draw once */
+            await frStart(false);
             await frRefresh(false);
         }
         frRender();
