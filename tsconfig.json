@@ -8,9 +8,7 @@
     "types": [],
     "rootDir": "src",
     "outDir": "app",
-    // Loose for now so the existing code compiles as-is; tighten (noImplicitAny, strictNullChecks)
-    // file by file as types are added.
-    "strict": false,
+    "strict": true,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
     "newLine": "lf",
