@@ -39,7 +39,7 @@
         if (!document.getElementById('friends').hidden)
             frRender();
     }
-    async function frRefresh(render) {
+    async function frRefresh(_render) {
         if (!AU.user)
             return;
         try {

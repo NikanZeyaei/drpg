@@ -380,17 +380,6 @@ function layoutStage() {
     a.classList.toggle('narrow', narrow);
     L.k = k;
     L.ctr = {};
-    const anchors = two
-        ? [
-            [0.5, -1],
-            [0.5, 1],
-        ]
-        : [
-            [0.5, -1],
-            [0.5, 1],
-            [0.5, 0],
-            [0.5, 0],
-        ];
     T.forEach((t, i) => {
         const line = teamLine(t), n = line.length;
         if (!n)
@@ -426,7 +415,7 @@ function layoutStage() {
         line.forEach((u, j) => {
             let x, y = H * by;
             if (dir) {
-                x = W * sx + dir * (j * gap + 36 * k) - dir * 0;
+                x = W * sx + dir * (j * gap + 36 * k);
                 if (two)
                     x = W * sx + dir * (j * gap + 30 * k);
             }
@@ -460,7 +449,7 @@ function layoutStage() {
     }
     updateStage();
 }
-function dungeonBg(W, H, fl) {
+function dungeonBg(_W, _H, _fl) {
     return '';
 }
 function sceneHtml() {
@@ -1391,7 +1380,7 @@ function render() {
         .forEach((i) => (i.style.width = i.dataset.to + '%'))));
     G.pv = Object.assign(G.pv || {}, G.pvn);
     G.pvn = {};
-    const p = $('#panel'), w = winner();
+    const w = winner();
     if (w && !G.won) {
         G.won = 1;
         SFX.play('win');
@@ -1443,7 +1432,7 @@ const MDESC = {
     crown: 'One hero holds the Crown and scores a point each of its turns. Kill the holder to steal it. Heroes respawn.',
     ffa: 'Every player for themselves, 3 or 4 players. The last hero standing wins.',
 };
-const TL = () => (S.mode == 'ffa' ? [...'ABCD'.slice(0, S.ffaN)] : ['A', 'B']);
+const TL = () => (S.mode == 'ffa' ? 'ABCD'.slice(0, S.ffaN).split('') : ['A', 'B']);
 function buildSetup() {
     if (S.pn.A[0] === undefined && PROF.name)
         S.pn.A[0] = PROF.name;
@@ -1719,7 +1708,8 @@ function tagFa(root) {
     };
     if (root.matches && root.matches('input,textarea'))
         f(root);
-    root.querySelectorAll && root.querySelectorAll('input,textarea').forEach(f);
+    if (root.querySelectorAll)
+        root.querySelectorAll('input,textarea').forEach(f);
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let n;
     while ((n = w.nextNode()))

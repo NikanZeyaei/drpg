@@ -171,7 +171,7 @@ const load = (n) => JSON.parse(fs.readFileSync(dir + n + '.json'));
     'malformed and out-of-range moves',
   );
   // ---- invalid matches are refused outright ----
-  const bad = async (rows, hu, name, why) => {
+  const bad = async (rows, hu, name, _why) => {
     const r = await verifyRows(rows, hu);
     ok(!r.ok, `refused: ${name}`, r.ok ? '' : '(' + r.error + ')');
   };

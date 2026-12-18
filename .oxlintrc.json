@@ -1,0 +1,62 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "env": {
+    "es2022": true
+  },
+  "ignorePatterns": [
+    "app/**/*.js",
+    "supabase/functions/verify-match/engine.mjs",
+    "supabase/.temp/**",
+    "verify/fixtures/**"
+  ],
+  "overrides": [
+    {
+      "files": ["src/**/*.ts"],
+      "env": {
+        "browser": true
+      },
+      "rules": {
+        "no-unused-vars": [
+          "error",
+          {
+            "vars": "local",
+            "caughtErrors": "none",
+            "argsIgnorePattern": "^_"
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/sw/**/*.ts"],
+      "env": {
+        "serviceworker": true
+      }
+    },
+    {
+      "files": ["verify/**/*.mjs"],
+      "env": {
+        "node": true
+      }
+    }
+  ],
+  "rules": {
+    "no-unused-vars": [
+      "error",
+      {
+        "caughtErrors": "none",
+        "argsIgnorePattern": "^_"
+      }
+    ],
+    "unicorn/prefer-add-event-listener": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/require-post-message-target-origin": "off",
+    "no-underscore-dangle": "off",
+    "no-shadow": "off"
+  }
+}

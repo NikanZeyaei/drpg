@@ -1002,7 +1002,8 @@ addEventListener('online', () => {
     if (MP.on) {
         mpNetSet('connecting');
         mpFlush();
-        MP.bus && MP.bus.sync && MP.bus.sync();
+        if (MP.bus && MP.bus.sync)
+            MP.bus.sync();
     }
 });
 addEventListener('offline', () => {
@@ -2043,7 +2044,8 @@ function mpClose() {
                 MP.tr.release(MP.code, MP.seat, true);
             setTimeout(() => {
                 try {
-                    MP.bus && MP.bus.close();
+                    if (MP.bus)
+                        MP.bus.close();
                 }
                 catch (e) { }
             }, 1500);
