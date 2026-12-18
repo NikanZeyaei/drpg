@@ -1,0 +1,31 @@
+{
+  "name": "drpg",
+  "version": "2.0.0",
+  "private": true,
+  "description": "A turn-based dice RPG for 2 to 10 players, as an installable web app (PWA).",
+  "type": "module",
+  "scripts": {
+    "prepare": "simple-git-hooks",
+    "build": "python3 build.py",
+    "typecheck": "tsc -p . --noEmit && tsc -p src/sw --noEmit",
+    "lint": "oxlint --deny-warnings",
+    "lint:fix": "oxlint --fix",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "test": "node verify/test-core.mjs && node verify/test-replay.mjs && node verify/test-edge-cases.mjs",
+    "check": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "simple-git-hooks": "^2.14.0",
+    "typescript": "^7.0.2"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "pnpm fmt:check && pnpm lint && pnpm typecheck"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@12.14.0"
+}

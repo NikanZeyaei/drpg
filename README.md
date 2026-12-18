@@ -4,22 +4,23 @@ A turn-based dice RPG for 2 to 10 players, as an installable web app (PWA). Loca
 
 ## What is in this folder
 
-| Folder / file | What it is |
-|---|---|
-| `app/` | **The game. Upload the contents of this folder to your web host.** |
-| `app/config.js` | Your Supabase URL and key. Yours alone: updates never overwrite it. |
-| `supabase/schema.sql` | Complete database setup for a new project. |
-| `supabase/upgrade-v3.sql` | Upgrade for a project built with the earlier versions of the game. |
-| `supabase/upgrade-v4.sql` | Adds friends, unique usernames and room invites. |
-| `supabase/functions/verify-match/` | The function that checks finished matches and records stats. |
-| `supabase/cleanup-schedule.sql` | Optional hourly cleanup of old rooms. |
-| `verify/` | Tests for the verification logic (`node verify/test-core.mjs` and the others). |
-| `build.py` | Run after editing anything in `app/` (see "Changing the game"). |
+| Folder / file                      | What it is                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------ |
+| `app/`                             | **The game. Upload the contents of this folder to your web host.**             |
+| `src/`                             | The game's TypeScript source. `pnpm build` compiles it into `app/*.js`.        |
+| `app/config.js`                    | Your Supabase URL and key. Yours alone: updates never overwrite it.            |
+| `supabase/schema.sql`              | Complete database setup for a new project.                                     |
+| `supabase/upgrade-v3.sql`          | Upgrade for a project built with the earlier versions of the game.             |
+| `supabase/upgrade-v4.sql`          | Adds friends, unique usernames and room invites.                               |
+| `supabase/functions/verify-match/` | The function that checks finished matches and records stats.                   |
+| `supabase/cleanup-schedule.sql`    | Optional hourly cleanup of old rooms.                                          |
+| `verify/`                          | Tests for the verification logic (`node verify/test-core.mjs` and the others). |
+| `build.py`                         | Run after editing `src/` or `app/` (`pnpm build`, see "Changing the game").    |
 
 ## Setting it up (in this order)
 
 1. **Database.** In the Supabase SQL Editor run `supabase/schema.sql` (new project). Upgrading an existing project? Run `supabase/upgrade-v3.sql` if you never ran it, then `supabase/upgrade-v4.sql` for friends, unique usernames and invites. The v3 upgrade replaces the seat table's open policies, so run it while nobody is mid-match.
-2. **Keys.** In `app/config.js` paste the Project URL and the *publishable* (anon) key from Project Settings > API. Never the secret key.
+2. **Keys.** In `app/config.js` paste the Project URL and the _publishable_ (anon) key from Project Settings > API. Never the secret key.
 3. **Verification function** (recommended). With the Supabase CLI: `supabase login`, `supabase link --project-ref <your-ref>`, `supabase functions deploy verify-match`. It reads its own keys from the platform; nothing to configure. Without it the game still works, but online results are only counted on the player's own device and are labelled as not verified.
 4. **Host the `app/` folder over HTTPS** (needed for install and offline): Netlify (drag the folder onto the dashboard), Cloudflare Pages, GitHub Pages or Vercel all work. Put your `Redaction35-Regular.woff2` and `.otf` font files next to `index.html`; they are not included here.
 5. **Optional cleanup.** Enable the `pg_cron` extension (Database > Extensions) and run `supabase/cleanup-schedule.sql`, or run `select drpg_cleanup();` now and then.
@@ -28,7 +29,7 @@ Installing: Chrome and Edge offer an install button in the address bar; on iPhon
 
 ## How versions stay in sync
 
-Every build stamps a hash of the rules (`engine.js`) and a protocol number. Players announce them when joining a room. A player on a different version is told to reload and is not let into the match, and the host cannot start while someone is out of date. The service worker always fetches the newest files when online, and shows an "update available" bar that waits until a match is over.
+Every build stamps a hash of the rules (`engine.js`, compiled from `src/engine.ts`) and a protocol number. Players announce them when joining a room. A player on a different version is told to reload and is not let into the match, and the host cannot start while someone is out of date. The service worker always fetches the newest files when online, and shows an "update available" bar that waits until a match is over.
 
 ## Friends and invites
 
@@ -50,9 +51,20 @@ Stats are written only by the function, once per match, and players cannot write
 
 ## Changing the game
 
-Edit files in `app/`, then run `python3 build.py`. It refreshes the version stamp, the service worker's version, the server copy of the rules (`supabase/functions/verify-match/engine.mjs`) and the setup SQL shown in the app. **If you change `engine.js`, redeploy the function** (step 3), otherwise the server would check matches with old rules.
+The game's code is TypeScript in `src/`. Each file compiles to one plain script in `app/` (`src/ui.ts` → `app/ui.js`, the service worker `src/sw/sw.ts` → `app/sw.js`); there is no bundler, and `app/` stays a folder you can upload as it is. Edit `src/` (never the compiled `app/*.js`), and edit `app/index.html`, `app/styles.css` and the images directly.
 
-Tests: `node verify/test-core.mjs`, `node verify/test-replay.mjs`, `node verify/test-edge-cases.mjs` (Node 18 or newer).
+One-time setup: Node 20 or newer, Python 3 and [pnpm](https://pnpm.io), then `pnpm install` (this also installs a pre-commit hook that checks formatting, lint and types).
+
+Then run `pnpm build` (it runs `build.py`). It compiles `src/` into `app/`, refreshes the version stamp, the service worker's version, the server copy of the rules (`supabase/functions/verify-match/engine.mjs`) and the setup SQL shown in the app. Commit the compiled files too: the hosting workflows publish `app/` as it is. **If you change `src/engine.ts`, redeploy the function** (step 3), otherwise the server would check matches with old rules.
+
+| Command          | What it does                                                                                  |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| `pnpm build`     | Compile and stamp everything (run before committing).                                         |
+| `pnpm check`     | Everything CI checks except the build: format, lint, types, tests.                            |
+| `pnpm typecheck` | TypeScript type check (`tsc`), no output written.                                             |
+| `pnpm lint`      | [oxlint](https://oxc.rs/docs/guide/usage/linter); `pnpm lint:fix` fixes what it can.          |
+| `pnpm fmt`       | Format with [oxfmt](https://oxc.rs/docs/guide/usage/formatter); `pnpm fmt:check` only checks. |
+| `pnpm test`      | The verification tests in `verify/`.                                                          |
 
 ## Known limits
 
@@ -65,15 +77,16 @@ Tests: `node verify/test-core.mjs`, `node verify/test-replay.mjs`, `node verify/
 `cd` into this folder, then either `gh repo create drpg --private --source=. --push` (GitHub CLI), or create an empty repo on github.com and run `git init -b main && git add . && git commit -m "DRPG" && git remote add origin <repo-url> && git push -u origin main`.
 
 The workflows in `.github/workflows/`:
-- `ci.yml` runs the verification tests on every push and fails if you forgot `python3 build.py`.
+
+- `ci.yml` checks formatting, lint and types, runs the verification tests on every push, and fails if you forgot `pnpm build`.
 - `pages.yml` publishes `app/` to GitHub Pages on every push to `main`. Set Settings > Pages > Source to "GitHub Actions". Your keys reach the live site in one of two ways: commit `app/config.js` with your keys in it (they are public by design), or add the settings `SUPABASE_URL` and `SUPABASE_ANON_KEY` under Settings > Secrets and variables > Actions (as Variables or Secrets, exact names). If both settings are set they replace `config.js` on the live site; if either is missing, the committed `config.js` is published as it is. The run logs a warning when the published `config.js` has no keys. (Pages on a private repo needs a paid GitHub plan.)
 - `function.yml` (optional) redeploys `verify-match` when it changes. Needs the secret `SUPABASE_ACCESS_TOKEN` and the variable `SUPABASE_PROJECT_REF`.
 
-Never commit your Supabase *secret* key. The URL and publishable key are public by design (every visitor's browser downloads them), so they are safe in `config.js` if you would rather commit them.
+Never commit your Supabase _secret_ key. The URL and publishable key are public by design (every visitor's browser downloads them), so they are safe in `config.js` if you would rather commit them.
 
 ## Loading states
 
-Everything that waits has visible feedback, built from a few helpers in `app/ui.js` (the `Load` object), so new features can reuse them:
+Everything that waits has visible feedback, built from a few helpers in `src/ui.ts` (the `Load` object), so new features can reuse them:
 
 - `Load.run('Message', {sub:'detail', skel:'stage'}, asyncFn)`: shows a full-screen overlay only if the wait lasts longer than 180 ms (quick actions never flash it).
 - `Load.busy(button, true, 'Label…')` / `Load.busy(button, false)`: turns a button into a disabled "spinner + label" while its action runs.

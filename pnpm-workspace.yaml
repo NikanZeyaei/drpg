@@ -1,0 +1,3 @@
+# Dependency build scripts stay off; the git hook is installed by the "prepare" script instead.
+allowBuilds:
+  simple-git-hooks: false
