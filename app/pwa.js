@@ -26,10 +26,10 @@
         btn.style.cssText = 'padding:4px 14px';
         b.append(t, btn);
         document.body.appendChild(b);
-        const inMatch = () => typeof MP !== 'undefined' &&
-            MP.on &&
-            MP.started &&
-            !MP.ended &&
+        const inMatch = () => typeof online !== 'undefined' &&
+            online.on &&
+            online.started &&
+            !online.ended &&
             typeof game !== 'undefined' &&
             game &&
             !winner();
