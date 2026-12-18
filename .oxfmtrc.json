@@ -8,7 +8,7 @@
     "supabase/.temp/**",
     "verify/fixtures/**",
     "pnpm-lock.yaml",
-    "styles.css",
+    "/styles.css",
     "Redaction35-Regular.woff2",
     "supabase/config.jsonc"
   ]
