@@ -13,7 +13,9 @@
     "strict": false,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
-    "newLine": "lf"
+    "newLine": "lf",
+    // supabase-js's types reference Node's; this resolves them to an empty stub (see the file)
+    "typeRoots": ["./src/types"]
   },
   "include": ["src/**/*.ts"],
   "exclude": ["src/sw", "src/engine-host.d.ts", "src/engine-api.check.ts"]

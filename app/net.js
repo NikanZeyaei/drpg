@@ -602,7 +602,13 @@ create function drpg_cleanup() returns void
   delete from drpg_rooms where created_at < now() - interval '1 day';
 $$;
 revoke all on function drpg_cleanup from public, anon, authenticated;`;
-const auth = { user: null, mode: 'in', ready: false };
+const auth = {
+    /** The signed-in account (null when signed out or not checked yet). */
+    user: null,
+    /** Which form the login box shows: log in or register. */
+    mode: 'in',
+    ready: false,
+};
 const auName = () => auth.user
     ? (auth.user.user_metadata || {}).username || (auth.user.email || '').split('@')[0]
     : '';

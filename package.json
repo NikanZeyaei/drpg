@@ -17,6 +17,7 @@
     "check": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "2.45.4",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "simple-git-hooks": "^2.14.0",

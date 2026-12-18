@@ -77,8 +77,8 @@ const sbLoad = () =>
   });
 /* Supabase transport: rooms are rows. drpg_log is an append-only message log (its id gives everyone the same order),
    drpg_seats holds the two team seats (primary key (code, role) makes claiming a seat atomic). */
-let sbCache = null;
-const sbClient = async () => {
+let sbCache: SupabaseClient | null = null;
+const sbClient = async (): Promise<SupabaseClient> => {
   if (!sbCache) {
     await sbLoad();
     sbCache = supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, {
@@ -600,7 +600,13 @@ create function drpg_cleanup() returns void
   delete from drpg_rooms where created_at < now() - interval '1 day';
 $$;
 revoke all on function drpg_cleanup from public, anon, authenticated;`;
-const auth = { user: null, mode: 'in', ready: false };
+const auth = {
+  /** The signed-in account (null when signed out or not checked yet). */
+  user: null as User | null,
+  /** Which form the login box shows: log in or register. */
+  mode: 'in' as 'in' | 'up',
+  ready: false,
+};
 const auName = () =>
   auth.user
     ? (auth.user.user_metadata || {}).username || (auth.user.email || '').split('@')[0]
