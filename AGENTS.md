@@ -1,0 +1,83 @@
+# AGENTS.md
+
+Guidance for coding agents (and humans) working on DRPG. `README.md` covers setup and deployment for people hosting the game; this file covers how the code is put together and how to change it safely.
+
+## What this is
+
+DRPG is a turn-based dice RPG for 2 to 10 players, shipped as an installable web app (PWA). Local hot-seat play works offline. Online play uses Supabase as a relay: every client runs the same deterministic game in lockstep, and a Supabase Edge Function (`verify-match`) replays finished matches on the server before it records stats.
+
+## Layout
+
+| Path                                         | What it is                                                                                                                   |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `src/*.ts`                                   | Browser game source (TypeScript). Compiled 1:1 to `app/*.js`.                                                                |
+| `src/engine.ts`                              | Rules engine. Pure game logic, no DOM. Runs in the browser **and** on the server (see below).                                |
+| `src/ui.ts`                                  | Screens, arena rendering, sound, profile, setup, the `Load` loading helpers.                                                 |
+| `src/net.ts`                                 | Online play (lockstep over Supabase), accounts, cloud profile, verification calls. Contains `SETUP_SQL`, synced by build.py. |
+| `src/friends.ts`                             | Friends, usernames and room invites.                                                                                         |
+| `src/fade.ts`, `src/pwa.ts`                  | Screen crossfades, service worker registration and the update banner.                                                        |
+| `src/sw/sw.ts`                               | Service worker. Its own TypeScript project (`src/sw/tsconfig.json`, WebWorker types, `strict: true`).                        |
+| `src/globals.d.ts`                           | Ambient types: `SUPABASE_CONFIG`, `BUILD`, the Supabase UMD global, extra `window` fields.                                   |
+| `app/`                                       | The deployable site. `index.html`, `styles.css`, images and `manifest.webmanifest` are edited here directly.                 |
+| `app/*.js`                                   | **Generated** by `tsc` from `src/`, except `config.js`. Committed, because hosting publishes `app/` as is.                   |
+| `app/config.js`                              | The deployer's Supabase URL and publishable key. Hand-written, never generated or overwritten.                               |
+| `app/version.js`                             | **Generated** by build.py (version stamp).                                                                                   |
+| `supabase/functions/verify-match/`           | Edge Function (Deno). `index.ts` handler, `verify-core.mjs` checks, `replay.mjs` replays a log.                              |
+| `supabase/functions/verify-match/engine.mjs` | **Generated** by build.py: `app/engine.js` wrapped in `createEngine(host)`. Never edit it.                                   |
+| `supabase/*.sql`                             | Database schema and upgrades.                                                                                                |
+| `verify/`                                    | Node tests for the verification logic, with recorded real matches in `verify/fixtures/`.                                     |
+| `build.py`                                   | Build: syncs SQL, runs `tsc`, stamps versions, generates `engine.mjs`.                                                       |
+
+The root `styles.css` and `Redaction35-Regular.woff2` are old copies; the live ones are in `app/`.
+
+## Architecture notes that matter when editing
+
+- **Classic scripts, one global scope.** `src/*.ts` have no `import`/`export`. `app/index.html` loads them in order (`engine`, `ui`, `version`, `config`, `net`, `friends`, `fade`, `pwa`) and every top-level declaration is visible to every later file and to inline `onclick="…"` handlers in the HTML. TypeScript sees them the same way (one program, no modules). Do not add `import`/`export` to these files: that would turn them into modules and break the page and the engine wrapper.
+- **Top-level `function` declarations are wrappable globals.** `net.ts` wraps `pick`, `render`, `buildSetup`, `showMenu` and others for online play by reassigning them through `globalThis`, and `fade.ts` wraps the screen switchers on `window`. Keep those as `function` declarations; a top-level `const`/`let` is not a `window` property.
+- **The engine is shared with the server.** build.py pastes the compiled `app/engine.js` into a function body in `engine.mjs`, which Deno (Edge Function) and Node (tests) import. So `src/engine.ts` must not touch the DOM or browser APIs; it calls screen hooks (`log`, `show`, `render`, `SFX`, …) that the host passes in. The list of hooks and the returned functions is in build.py.
+- **Determinism.** Online play is lockstep and the server replays matches, so the engine must give identical results everywhere: use the seeded `rnd()`/`d6()` in `engine.ts`, never `Math.random()`, `Date.now()` or iteration-order-dependent logic in rules code.
+- **Rules version.** The rules hash in `BUILD.rules` / `RULES_VERSION` is the hash of the compiled `app/engine.js`. Any change to `src/engine.ts` (even a comment) changes it: players on another version are asked to reload, and the `verify-match` function must be redeployed.
+- **Adding a new browser script** means: a `src/<name>.ts` file, a `<script>` tag in `app/index.html`, an entry in the service worker's `CORE` list (`src/sw/sw.ts`), and the stamp file list in build.py.
+- build.py rewrites two lines by regex: `const SETUP_SQL = \`…\`;`in`src/net.ts`and`const V = '…';`in`app/sw.js`. Keep those lines in that shape.
+
+## Commands
+
+Requires Node 20+, Python 3 and pnpm (`packageManager` in `package.json` pins the version). Use **pnpm**, not npm or yarn.
+
+```sh
+pnpm install      # also installs the pre-commit hook (format check, lint, typecheck)
+pnpm build        # compile src/ -> app/, stamp versions, regenerate engine.mjs and SETUP_SQL
+pnpm check        # fmt:check + lint + typecheck + test (what CI runs, minus the build check)
+pnpm typecheck    # tsc for the game and the service worker, no emit
+pnpm lint         # oxlint, warnings are errors
+pnpm fmt          # oxfmt (fmt:check to only check)
+pnpm test         # verify/test-core, test-replay, test-edge-cases
+```
+
+After changing anything in `src/`, `app/` or `supabase/schema.sql`: run `pnpm build` and commit the regenerated files with the change. CI rebuilds and fails if the committed output differs.
+
+## Checks and tests
+
+- `verify/test-replay.mjs` replays matches recorded in a real browser and requires the exact same final state from the Node engine. If it fails after an engine change, the change altered game results; that is only fine if it was intended (then new fixtures are needed).
+- `verify/test-core.mjs` and `verify/test-edge-cases.mjs` cover the anti-cheat rules in `verify-core.mjs`.
+- There are no browser UI tests. For UI changes, run the app from `app/` over HTTP (for example `python3 -m http.server -d app`) and play a quick game.
+
+## TypeScript
+
+- `tsconfig.json` (game) is deliberately loose (`strict: false`) so the existing code compiles as is; `src/sw` is `strict: true`. Prefer adding real types when you touch code, and tighten flags as files become typed.
+- `$()` in `ui.ts` is `document.querySelector` typed as `HTMLInputElement` by default; pass a type when it is something else, e.g. `$<HTMLSelectElement>('#cwho')`.
+- Declare new globals that come from outside `src/` in `src/globals.d.ts`.
+- The compiled scripts start with `"use strict"`.
+
+## Style and conventions
+
+- Formatting is oxfmt (single quotes, width 100); lint is oxlint (`.oxlintrc.json`). Do not hand-format; run `pnpm fmt`.
+- Generated files are excluded from formatting and lint. Never edit `app/*.js` (except `config.js`), `app/version.js` or `engine.mjs` by hand.
+- Commit messages and PR titles follow [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `refactor:`, `style:`, `build:`, `ci:`, `docs:`, `test:`, `chore:`.
+- The codebase favours short names and compact code; match the surrounding style.
+
+## Security
+
+- Never commit a Supabase **secret** (service role) key. The URL and publishable key in `app/config.js` are public by design.
+- Stats are written only by the `verify-match` function. Do not add client-side writes to stats tables.
+- Escape anything a player can type (names, chat, room data) with `esc()` before putting it into HTML.
