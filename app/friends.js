@@ -8,15 +8,20 @@
 (function () {
     'use strict';
     const friendsState = {
+        /** Account the friends data belongs to. */
         uid: null,
+        /** My username (null until claimed). */
         handle: null,
         needHandle: false,
         list: [],
         invites: [],
+        /** Realtime channel for friend changes and new invites. */
         ch: null,
         err: '',
         msg: '',
+        /** The invite shown in the toast. */
         toast: null,
+        /** Invite ids already shown as a toast. */
         shown: new Set(),
         timer: 0,
         loading: false,
@@ -28,7 +33,8 @@
     const nameOk = (h) => /^[A-Za-z0-9_]{2,16}$/.test(h || '');
     const now = () => Date.now();
     function frErr(e) {
-        const m = String((e && (e.message || e.details)) || e || '');
+        const x = e;
+        const m = String((x && (x.message || x.details)) || e || '');
         if (/PGRST202|does not exist|schema cache|function .*drpg_/i.test(m)) {
             return 'Friends need the database upgrade: run supabase/upgrade-v4.sql in the Supabase SQL Editor, then reload.';
         }
@@ -387,17 +393,17 @@
                 throw r.error;
             if (!r.data)
                 return frSay('That username is taken. Choose another.');
-            const oldName = auName();
-            friendsState.handle = r.data;
+            const oldName = auName(), handle = r.data;
+            friendsState.handle = handle;
             friendsState.needHandle = false;
             friendsState.draft = '';
             try {
-                await d.auth.updateUser({ data: { username: friendsState.handle } });
+                await d.auth.updateUser({ data: { username: handle } });
             }
             catch (e) { }
-            profile.name = friendsState.handle;
+            profile.name = handle;
             if (typeof setup !== 'undefined' && setup.pn && setup.pn.A && setup.pn.A[0] === oldName)
-                setup.pn.A[0] = friendsState.handle;
+                setup.pn.A[0] = handle;
             try {
                 saveProf();
             }
@@ -408,7 +414,7 @@
                 menuUser();
             if (typeof drawProfile === 'function' && !document.getElementById('profile').hidden)
                 drawProfile();
-            frSay('You are @' + friendsState.handle + '.');
+            frSay('You are @' + handle + '.');
             frRefresh(true);
             if (!friendsState.ch)
                 frStart();

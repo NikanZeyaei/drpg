@@ -8,13 +8,13 @@
     "types": [],
     "rootDir": "src",
     "outDir": "app",
-    // Loose for now so the existing code compiles as-is; tighten (noImplicitAny, strictNullChecks)
-    // file by file as types are added.
-    "strict": false,
+    "strict": true,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
-    "newLine": "lf"
+    "newLine": "lf",
+    // supabase-js's types reference Node's; this resolves them to an empty stub (see the file)
+    "typeRoots": ["./src/types"]
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/sw", "src/engine-host.d.ts"]
+  "exclude": ["src/sw", "src/engine-host.d.ts", "src/engine-api.check.ts"]
 }

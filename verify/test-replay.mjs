@@ -1,6 +1,6 @@
 // Replays each browser-recorded match in Node with the deployed rules module and compares the exact final state with what the browser ended with.
 import fs from 'node:fs';
-import { replayMatch } from '../supabase/functions/verify-match/replay.mjs';
+import { replayMatch } from '../supabase/functions/verify-match/replay.ts';
 const dir = new URL('./fixtures/', import.meta.url).pathname;
 let fail = 0;
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json'))) {

@@ -1,4 +1,4 @@
-import { verifyRows } from '../supabase/functions/verify-match/verify-core.mjs';
+import { verifyRows } from '../supabase/functions/verify-match/verify-core.ts';
 import fs from 'node:fs';
 const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/six_players.json', import.meta.url)));
 const rows = fx.log.map((m, i) => {
