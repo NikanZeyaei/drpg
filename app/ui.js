@@ -2,7 +2,7 @@
 /* DRPG screen code: menus, arena, profile, setup. The rules live in engine.js; online play lives in net.js. */
 /* ---- loading helpers: busy buttons, a delayed full-screen overlay, skeleton blocks ---- */
 const Load = (() => {
-    let timer = null;
+    let timer;
     const el = () => document.getElementById('loading');
     const row = (w, cls = 't') => `<span class="sk ${cls}" style="width:${w}"></span>`;
     const sk = {
@@ -79,7 +79,10 @@ const Load = (() => {
     return { sk, show, hide, busy, run, ready };
 })();
 let screenEpoch = 0;
-/** querySelector shorthand. Defaults to HTMLInputElement because most lookups read .value/.disabled/.hidden. */
+/** querySelector shorthand for elements the page always has (index.html, or the screen being
+    drawn), so the result is typed as found. Where an element may be missing, keep the null check
+    (or use document.querySelector, typed `| null`). Defaults to HTMLInputElement because most
+    lookups read .value/.disabled/.hidden. */
 const $ = (s) => document.querySelector(s), sleep = (ms) => {
     const e = screenEpoch;
     return new Promise((r) => setTimeout(() => {
@@ -175,7 +178,7 @@ function afterRun() {
 function onSpawn(m, o) {
     const w = document.createElement('div');
     w.className = 'cell';
-    w.dataset.cid = m.id;
+    w.dataset.cid = String(m.id);
     w.innerHTML = `<div class="sp ${o.team}" data-id="${m.id}" onclick="clickCard(${m.id})"><div class=tg>Skeleton</div><div class=sb><i></i></div>${fig('Skeleton')}<div class="refl" aria-hidden="true">${fig('Skeleton')}</div><div class=stx></div></div>`;
     $('#arena').appendChild(w);
     layoutStage();
@@ -307,8 +310,8 @@ function statusHtml(u) {
         add('buff', 'On fire ×' + (1 + u.fire));
     if (u.hero === 'Pixie' && u.nimble)
         add('buff', 'Nimble');
-    if (u.prot > 0)
-        add('defup', 'Protected' + (u.prot > 1 ? ' ×' + u.prot : ''));
+    if (+u.prot > 0)
+        add('defup', 'Protected' + (+u.prot > 1 ? ' ×' + u.prot : ''));
     if (u.meloT > 0)
         add('defup', 'Less damage' + (u.meloT > 1 ? ' (' + u.meloT + ' turns)' : ''));
     if (u.bait > 0)
@@ -323,8 +326,8 @@ function statusHtml(u) {
         game &&
         game.units.some((x) => x !== u && x.alive && x.team === u.team && x.hero === 'Priest'))
         add('healing', 'Healing aura');
-    if (u.triple > 0)
-        add('extra', 'Triple roll' + (u.triple > 1 ? ' (' + u.triple + ' attacks)' : ''));
+    if (+u.triple > 0)
+        add('extra', 'Triple roll' + (+u.triple > 1 ? ' (' + u.triple + ' attacks)' : ''));
     if (u.hero === 'Thief' && u.fast)
         add('extra', 'Extra roll');
     if (u.hero === 'Rogue' && u.kills > 0)
@@ -423,7 +426,7 @@ function layoutStage() {
     });
     let sv = '';
     for (const id in L.ctr) {
-        const [x, y, dk] = L.ctr[id], u = game.units[id], cel = a.querySelector(`.cell[data-cid="${id}"]`), spn = cel && cel.firstElementChild, gy = y + ((spn ? spn.offsetHeight : 60) / 2) * dk - 2 * dk;
+        const [x, y, dk] = L.ctr[id], u = game.units[+id], cel = a.querySelector(`.cell[data-cid="${id}"]`), spn = cel && cel.firstElementChild, gy = y + ((spn ? spn.offsetHeight : 60) / 2) * dk - 2 * dk;
         sv += `<ellipse class="gs ${u.team}" data-s="${id}" cx="${x.toFixed(1)}" cy="${gy.toFixed(1)}" rx="${(34 * dk).toFixed(1)}" ry="${(9 * dk).toFixed(1)}"/>`;
     }
     a.querySelector('svg.gnd').innerHTML = sv;
@@ -433,7 +436,7 @@ function layoutStage() {
             continue;
         w.style.left = x + 'px';
         w.style.top = y + 'px';
-        w.style.setProperty('--k', dk);
+        w.style.setProperty('--k', String(dk));
         w.style.zIndex = String(Math.round(y));
         const s = w.firstElementChild;
         s.classList.toggle('l', x < W / 2);
@@ -504,7 +507,7 @@ window.addEventListener('resize', () => {
     if (game && !$('#game').hidden)
         layoutStage();
 });
-const spr = (u) => $(`#arena .sp[data-id="${u.id}"]`);
+const spr = (u) => document.querySelector(`#arena .sp[data-id="${u.id}"]`);
 function anim(e, c) {
     if (!e)
         return;
@@ -518,7 +521,7 @@ function fxNum(u, t, c) {
         return;
     const n = document.createElement('span');
     n.className = 'num ' + c;
-    n.textContent = t;
+    n.textContent = String(t);
     e.appendChild(n);
     setTimeout(() => n.remove(), 1200);
 }
@@ -761,7 +764,7 @@ function leave() {
     ['#guide', '#tree', '#picker', '#notice'].forEach((x) => ($(x).hidden = true));
     ['#log', '#stage', '#panel', '#board', '#arena', '#score', '#chat'].forEach((x) => ($(x).innerHTML = ''));
     $('#game').hidden = true;
-    game = null;
+    game = null; // no match: the screens check `game` before using it
     showMenu();
 }
 function buildChat() {
@@ -1001,7 +1004,7 @@ function setAvatar(k) {
 let rsT;
 function resetStats(b) {
     if (!b.dataset.sure) {
-        b.dataset.sure = 1;
+        b.dataset.sure = '1';
         b.textContent = 'Click again to confirm';
         clearTimeout(rsT);
         rsT = setTimeout(() => {
@@ -1220,7 +1223,13 @@ ICO.mvp =
     '<g><line x1="2.25" y1="2.5" x2="13.75" y2="2.5"/><path d="M4 2.5 L4 13.5 L8 11 L12 13.5 L12 2.5"/><path d="M8 4.5 L8.617 5.901 L10.14 6.055 L8.999 7.074 L9.323 8.57 L8 7.8 L6.677 8.57 L7.001 7.074 L5.86 6.055 L7.383 5.901 L8 4.5 Z"/></g>';
 ICO.crown =
     '<path d="M2 12.5 L1.5 5 L5 8 L8 3 L11 8 L14.5 5 L14 12.5 Z" fill="currentColor"/><path d="M2 14 H14"/>';
-const STATUS_MARKS = { '#': 'crown', '%': 'upg', '@': 'death', '^': 'buff', '!': 'debuff' };
+const STATUS_MARKS = {
+    '#': 'crown',
+    '%': 'upg',
+    '@': 'death',
+    '^': 'buff',
+    '!': 'debuff',
+};
 const rank = (u) => {
     const n = u.sl[0] + u.sl[1];
     return n >= 2
@@ -1404,10 +1413,14 @@ function render() {
 const setup = {
     size: 5,
     mode: 'elim',
+    /** Hero names per team, in seat order. */
     picks: { A: [], B: [], C: [], D: [] },
+    /** Player names per team, in seat order. */
     pn: { A: [], B: [], C: [], D: [] },
+    /** Index of each team's king (Protect the King). */
     king: { A: 0, B: 0 },
     ffaN: 3,
+    /** The slot open in the hero picker (team, index), and the hero chosen there. */
     slot: null,
     pend: null,
     /* player numbers shown as placeholders, rebuilt by buildSetup */
@@ -1713,10 +1726,11 @@ function tagFa(root) {
         i.setAttribute('dir', 'auto');
         i.classList.toggle('fa', ARABIC_SCRIPT.test(i.value));
     };
-    if (root.matches && root.matches('input,textarea'))
-        f(root);
-    if (root.querySelectorAll)
-        root.querySelectorAll('input,textarea').forEach(f);
+    const el = root;
+    if (el.matches && el.matches('input,textarea'))
+        f(el);
+    if (el.querySelectorAll)
+        el.querySelectorAll('input,textarea').forEach(f);
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let n;
     while ((n = w.nextNode()))

@@ -21,16 +21,16 @@
         const orig = w[name];
         if (typeof orig !== 'function')
             return;
-        w[name] = function () {
+        w[name] = function (...args) {
             const from = visible();
             if (!from ||
                 from.id === 'game' ||
                 from.id === target ||
                 calm() ||
                 typeof document.startViewTransition !== 'function') {
-                return orig.apply(this, arguments);
+                return orig.apply(this, args);
             }
-            const t = document.startViewTransition(() => orig.apply(this, arguments));
+            const t = document.startViewTransition(() => orig.apply(this, args));
             if (t && t.finished)
                 t.finished.catch(() => { });
             return t;

@@ -7,7 +7,8 @@
   "scripts": {
     "prepare": "simple-git-hooks",
     "build": "python3 build.py",
-    "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.engine.json && tsc -p src/sw --noEmit",
+    "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.engine.json && tsc -p src/sw --noEmit && pnpm typecheck:function",
+    "typecheck:function": "deno check --no-lock --node-modules-dir=none supabase/functions/verify-match/index.ts",
     "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix",
     "fmt": "oxfmt",
@@ -16,6 +17,7 @@
     "check": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "2.45.4",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "simple-git-hooks": "^2.14.0",
@@ -24,8 +26,15 @@
   "simple-git-hooks": {
     "pre-commit": "pnpm fmt:check && pnpm lint && pnpm typecheck"
   },
+  "devEngines": {
+    "runtime": {
+      "name": "deno",
+      "version": "^2.9.9",
+      "onFail": "download"
+    }
+  },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.18"
   },
   "packageManager": "pnpm@12.14.0"
 }

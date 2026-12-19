@@ -2,9 +2,9 @@
 
 /* ---- loading helpers: busy buttons, a delayed full-screen overlay, skeleton blocks ---- */
 const Load = (() => {
-  let timer = null;
+  let timer: number | undefined;
   const el = () => document.getElementById('loading');
-  const row = (w, cls = 't') => `<span class="sk ${cls}" style="width:${w}"></span>`;
+  const row = (w: string, cls = 't') => `<span class="sk ${cls}" style="width:${w}"></span>`;
   const sk = {
     tiles: (n = 6) =>
       `<div class="ptiles skel" aria-hidden="true">${Array.from({ length: n }, () => `<div class=pt>${row('42%', 'h')}${row('72%')}</div>`).join('')}</div>`,
@@ -13,16 +13,17 @@ const Load = (() => {
     stage: () =>
       `<div class=skel aria-hidden="true"><div style="display:flex;gap:10px"><span class="sk" style="width:50%;height:56px"></span><span class="sk" style="width:50%;height:56px"></span></div><span class="sk box" style="margin-top:10px"></span>${row('82%')}${row('58%')}</div>`,
   };
+  type ShowOpts = { sub?: string; skel?: keyof typeof sk; delay?: number };
   /* the overlay only appears if the wait lasts longer than `delay` ms, so quick actions never flash it */
-  function show(msg, o: { sub?: string; skel?: keyof typeof sk; delay?: number } = {}) {
+  function show(msg: string, o: ShowOpts = {}) {
     clearTimeout(timer);
     timer = setTimeout(
       () => {
         const e = el();
         if (!e) return;
-        e.querySelector('.lmsg').textContent = msg || '';
-        e.querySelector('.lsub').textContent = o.sub || '';
-        e.querySelector('.lsk').innerHTML = o.skel ? sk[o.skel]() : '';
+        e.querySelector('.lmsg')!.textContent = msg || '';
+        e.querySelector('.lsub')!.textContent = o.sub || '';
+        e.querySelector('.lsk')!.innerHTML = o.skel ? sk[o.skel]() : '';
         e.hidden = false;
         e.setAttribute('aria-busy', 'true');
       },
@@ -38,7 +39,7 @@ const Load = (() => {
     }
   }
   /* a button shows the die spinner and a short label while its action runs */
-  function busy(b, on, label?: string) {
+  function busy(b: HTMLButtonElement | null, on: boolean, label?: string) {
     if (!b) return;
     if (on) {
       if (b.dataset.l === undefined) b.dataset.l = b.innerHTML;
@@ -54,7 +55,7 @@ const Load = (() => {
       b.removeAttribute('aria-busy');
     }
   }
-  async function run(msg, o, fn) {
+  async function run<T>(msg: string, o: ShowOpts, fn: () => Promise<T>) {
     show(msg, o);
     try {
       return await fn();
@@ -76,9 +77,12 @@ const Load = (() => {
   return { sk, show, hide, busy, run, ready };
 })();
 let screenEpoch = 0;
-/** querySelector shorthand. Defaults to HTMLInputElement because most lookups read .value/.disabled/.hidden. */
-const $ = <T extends Element = HTMLInputElement>(s: string) => document.querySelector<T>(s),
-  sleep = (ms) => {
+/** querySelector shorthand for elements the page always has (index.html, or the screen being
+    drawn), so the result is typed as found. Where an element may be missing, keep the null check
+    (or use document.querySelector, typed `| null`). Defaults to HTMLInputElement because most
+    lookups read .value/.disabled/.hidden. */
+const $ = <T extends Element = HTMLInputElement>(s: string) => document.querySelector<T>(s) as T,
+  sleep = (ms: number) => {
     const e = screenEpoch;
     return new Promise<void>((r) =>
       setTimeout(
@@ -89,14 +93,14 @@ const $ = <T extends Element = HTMLInputElement>(s: string) => document.querySel
       ),
     );
   };
-function log(m) {
+function log(m: string) {
   const l = $('#log'),
     d = document.createElement('div');
   d.innerHTML = m;
   l.appendChild(d);
   l.scrollTop = l.scrollHeight;
 }
-const PIPS = {
+const PIPS: Record<number, number[][]> = {
   1: [[8, 8]],
   2: [
     [11, 5],
@@ -145,8 +149,8 @@ const PIP_OUTLINE = [
   [0.496, 0.239],
   [0.55, 0],
 ];
-const f3 = (n) => +n.toFixed(3);
-function dieHtml(v) {
+const f3 = (n: number) => +n.toFixed(3);
+function dieHtml(v: number) {
   if (!PIPS[v]) return `<span class=d>${v}</span>`;
   const pips = PIPS[v]
     .map(
@@ -158,7 +162,7 @@ function dieHtml(v) {
     .join(' ');
   return `<svg class=die title="${v}" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.833" stroke-linecap="round" stroke-linejoin="round"><g><path d="M2.5 2.5 L13.5 2.5 L13.5 13.5 L2.5 13.5 L2.5 2.5 Z ${pips}" fill="currentColor" fill-rule="evenodd" stroke="none"/><rect x="2.5" y="2.5" width="11" height="11" rx="0" fill="none"/></g></svg>`;
 }
-async function show(label, vals, note = '') {
+async function show(label: string, vals: number[], note = '') {
   SFX.play('roll');
   const d = document.createElement('div');
   d.className = 'roll';
@@ -178,10 +182,10 @@ function afterRun() {
     if (game && game.sid === sid) closeStage();
   }, 1500);
 }
-function onSpawn(m, o) {
+function onSpawn(m: Unit, o: Unit) {
   const w = document.createElement('div');
   w.className = 'cell';
-  w.dataset.cid = m.id;
+  w.dataset.cid = String(m.id);
   w.innerHTML = `<div class="sp ${o.team}" data-id="${m.id}" onclick="clickCard(${m.id})"><div class=tg>Skeleton</div><div class=sb><i></i></div>${fig('Skeleton')}<div class="refl" aria-hidden="true">${fig('Skeleton')}</div><div class=stx></div></div>`;
   $('#arena').appendChild(w);
   layoutStage();
@@ -256,7 +260,7 @@ HERO_PROPS.Minion = HERO_PROPS.Skeleton;
 /* heroes with sprite art: image files, or for the Mage an animated pixel sprite (2 frames); every other hero is drawn as an SVG figure */
 const MAGE_GIF =
   'data:image/gif;base64,R0lGODlhKgAyAIEAAAAAAAAAAP///wAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJMgABACwAAAAAKgAyAAAI/wAFCBQQoKDBgwgTKlxYcCBBhhAjMnToUKLFiRQFXtyoMGNGjhc9UgQJUuRHkhhNDkQZUaVIlgddeoQZQKbMhitb2lSJU2PKnS5DAr25cahAAEiTxhzZ0WhSpQZPLpX5tCrUnjmnurRqVatPrwO5JnX4FGxCkWKRkr1ak2nFAGm5Hq2qtS7cuFXnlo2aVSHevwDsLgSMV7BfwmnPPhyMWKxiiI0dI3ybMDJXxV8RWu46ue/BzXQ7Z/4Mmi1WxqUDi15sMDVnyppd74VdULZY2ndt5+2r+7YApKR77wbeWvhw1bWNP51b2ThO1L2fR/xLVDpkvNXbSqRaWLtF7nGtMw8UPvqw7vLBe6MvTp51wYAAIfkECTIAAAAsAAAAACoAMgCBAAAAAAAA////AAAACP8AAQgcSLCgwYMIEypcyNCggIcCGkpcCDHixIsIK1bEiFEjRI4cPXoESVHkRpINTY5E6VDlSZYtXa5kKVMkzZoyBb5MiDMngJ0xe/qcOVAoTp0aMxoVEKCpU4JEoS51+rRo0oI9qWqtihToT5xbt0r1ajKs04pUx1oMitZsgLZN1coF4DbsQ7FWH86tu/Wu1rkI+QoO0FLhYL6FEx6uGzTwYrONDz6GjPWj5Ml4ARfEnDnv2s2c01bWezl0XM+GTZ/u+pmgarxeBb7++5W069l2Ww/Endsgb7N+b//WGnz3cOJMCRs/fja57+NIHQ+PvlBwTeoMrQ/V/bzmYduK38oM/M59+W/wz4ejBxAQADs=';
-const SPRITES = {
+const SPRITES: Record<string, { u: string; w: number; h?: number }> = {
   Knight: { u: 'heroes/knight.png', w: 40, h: 48 },
   Mage: { u: MAGE_GIF, w: 42 },
   Witch: { u: 'heroes/witch.png', w: 40, h: 48 },
@@ -278,10 +282,10 @@ const STATUS_ICON = {
   defdown: ['status/defence-debuff.png', 'Defence debuff'],
   defup: ['status/defence-buff.png', 'Defence buff'],
 };
-function statusHtml(u) {
+function statusHtml(u: Unit) {
   if (!u || !u.alive) return '';
-  const m = new Map(),
-    add = (k, n) => {
+  const m = new Map<keyof typeof STATUS_ICON, string[]>(),
+    add = (k: keyof typeof STATUS_ICON, n: string) => {
       const a = m.get(k) || [];
       if (!a.includes(n)) a.push(n);
       m.set(k, a);
@@ -317,7 +321,7 @@ function statusHtml(u) {
   if (u.moon > 0) add('buff', 'Invisible (' + u.moon + ' turn' + (u.moon > 1 ? 's' : '') + ')');
   if (u.hero === 'Hunter' && u.fire > 0) add('buff', 'On fire ×' + (1 + u.fire));
   if (u.hero === 'Pixie' && u.nimble) add('buff', 'Nimble');
-  if (u.prot > 0) add('defup', 'Protected' + (u.prot > 1 ? ' ×' + u.prot : ''));
+  if (+u.prot > 0) add('defup', 'Protected' + (+u.prot > 1 ? ' ×' + u.prot : ''));
   if (u.meloT > 0) add('defup', 'Less damage' + (u.meloT > 1 ? ' (' + u.meloT + ' turns)' : ''));
   if (u.bait > 0) add('defup', 'Bait' + (u.bait > 1 ? ' (' + u.bait + ' turns)' : ''));
   if (u.clean > 0) add('defup', 'Ailment-proof' + (u.clean > 1 ? ' (' + u.clean + ' turns)' : ''));
@@ -329,11 +333,11 @@ function statusHtml(u) {
     game.units.some((x) => x !== u && x.alive && x.team === u.team && x.hero === 'Priest')
   )
     add('healing', 'Healing aura');
-  if (u.triple > 0)
-    add('extra', 'Triple roll' + (u.triple > 1 ? ' (' + u.triple + ' attacks)' : ''));
+  if (+u.triple > 0)
+    add('extra', 'Triple roll' + (+u.triple > 1 ? ' (' + u.triple + ' attacks)' : ''));
   if (u.hero === 'Thief' && u.fast) add('extra', 'Extra roll');
   if (u.hero === 'Rogue' && u.kills > 0) add('perma', 'Bloodsport +' + 2 * u.kills);
-  if (u.hero === 'Pirate' && u.sd > 0) add('perma', 'Sea Dog +' + u.sd);
+  if (u.hero === 'Pirate' && u.sd! > 0) add('perma', 'Sea Dog +' + u.sd);
   if (u.hero === 'Berserker' && u.rage > 0) add('perma', 'Rage +' + u.rage);
   if (u.hero === 'Cleric' && u.assists > 0) add('perma', 'Halo');
   if (u.perm) add('perma', 'Permanent');
@@ -346,7 +350,7 @@ function statusHtml(u) {
     })
     .join('');
 }
-const fig = (k) =>
+const fig = (k: string) =>
   SPRITES[k]
     ? `<img class="fig" src="${SPRITES[k].u}" alt="${k}" style="--iw:${SPRITES[k].w}"${SPRITES[k].h ? ` width="${SPRITES[k].w}" height="${SPRITES[k].h}"` : ''}>`
     : `<svg class="fig" viewBox="0 -8 32 48">${FIGURE_SVG}${HERO_PROPS[k] || ''}</svg>`;
@@ -356,7 +360,7 @@ function planLayout() {
   const T = game.teams;
   game.lay = { pos: {}, ctr: {}, k: 1, teams: T.slice() };
 }
-function teamLine(t) {
+function teamLine(t: TeamId) {
   const us = game.units.filter((u) => u.team == t && !u.gone);
   return [...us.filter((u) => u.minion), ...us.filter((u) => !u.minion)];
 }
@@ -436,13 +440,13 @@ function layoutStage() {
   let sv = '';
   for (const id in L.ctr) {
     const [x, y, dk] = L.ctr[id],
-      u = game.units[id],
+      u = game.units[+id],
       cel = a.querySelector(`.cell[data-cid="${id}"]`),
       spn = cel && (cel.firstElementChild as HTMLElement),
       gy = y + ((spn ? spn.offsetHeight : 60) / 2) * dk - 2 * dk;
     sv += `<ellipse class="gs ${u.team}" data-s="${id}" cx="${x.toFixed(1)}" cy="${gy.toFixed(1)}" rx="${(34 * dk).toFixed(1)}" ry="${(9 * dk).toFixed(1)}"/>`;
   }
-  a.querySelector('svg.gnd').innerHTML = sv;
+  a.querySelector('svg.gnd')!.innerHTML = sv;
 
   for (const id in L.ctr) {
     const [x, y, dk] = L.ctr[id],
@@ -450,9 +454,9 @@ function layoutStage() {
     if (!w) continue;
     w.style.left = x + 'px';
     w.style.top = y + 'px';
-    w.style.setProperty('--k', dk);
+    w.style.setProperty('--k', String(dk));
     w.style.zIndex = String(Math.round(y));
-    const s = w.firstElementChild;
+    const s = w.firstElementChild!;
     s.classList.toggle('l', x < W / 2);
     s.classList.toggle('r', x >= W / 2);
   }
@@ -470,11 +474,11 @@ function sceneHtml() {
 </div>`;
 }
 let MOTES = 0;
-function startMotes(cv) {
+function startMotes(cv: HTMLCanvasElement | null) {
   if (!cv) return;
   cancelAnimationFrame(MOTES);
   MOTES = 0;
-  const x = cv.getContext('2d'),
+  const x = cv.getContext('2d')!,
     W = cv.width,
     H = cv.height,
     still =
@@ -486,7 +490,7 @@ function startMotes(cv) {
       v: 0.06 + Math.random() * 0.18,
       p: Math.random() * 6,
     }));
-  const tick = (ms) => {
+  const tick = (ms: number) => {
     if (!cv.isConnected) {
       MOTES = 0;
       return;
@@ -508,7 +512,7 @@ function startMotes(cv) {
   MOTES = requestAnimationFrame(tick);
 }
 function buildStage() {
-  const sp = (u) =>
+  const sp = (u: Unit) =>
     `<div class="cell" data-cid="${u.id}"><div class="sp ${u.team}" data-id="${u.id}" onclick="clickCard(${u.id})"><div class=tg>${u.hero}</div><div class=sb><i></i></div>${fig(u.hero)}<div class="refl" aria-hidden="true">${fig(u.hero)}</div><div class=stx></div></div></div>`;
   planLayout();
   $('#arena').innerHTML =
@@ -519,33 +523,33 @@ function buildStage() {
   const cl = $('#game .cols');
   cl.innerHTML = game.teams.map((t) => `<div class="team" id="t${t}"></div>`).join('');
   cl.classList.toggle('many', game.teams.length > 2);
-  startMotes($('#arena').querySelector('.motes'));
+  startMotes($('#arena').querySelector<HTMLCanvasElement>('.motes'));
 }
 window.addEventListener('resize', () => {
   if (game && !$('#game').hidden) layoutStage();
 });
-const spr = (u) => $(`#arena .sp[data-id="${u.id}"]`);
-function anim(e, c) {
+const spr = (u: Unit) => document.querySelector<HTMLElement>(`#arena .sp[data-id="${u.id}"]`);
+function anim(e: HTMLElement | null, c: string) {
   if (!e) return;
   e.classList.remove(c);
   void e.offsetWidth;
   e.classList.add(c);
 }
-function fxNum(u, t, c) {
+function fxNum(u: Unit, t: string | number, c?: string) {
   const e = spr(u);
   if (!e) return;
   const n = document.createElement('span');
   n.className = 'num ' + c;
-  n.textContent = t;
+  n.textContent = String(t);
   e.appendChild(n);
   setTimeout(() => n.remove(), 1200);
 }
-function fxHit(u, d) {
+function fxHit(u: Unit, d: number) {
   SFX.play(d > 0 ? 'hit' : 'block');
   fxNum(u, d, 'dmg');
   anim(spr(u), 'hit');
 }
-function stageAct(u, a, t) {
+function stageAct(u: Unit, a: Action, t?: Unit) {
   const b = $('#arena .bn');
   if (b) {
     b.textContent = a.n;
@@ -554,7 +558,7 @@ function stageAct(u, a, t) {
   const att = (a.t == 'enemy' || a.t == 'enemy2') && t;
   SFX.play(att ? 'swing' : 'cast');
   const e = spr(u),
-    L = game.lay;
+    L = game.lay!;
   if (att && e && L.ctr[u.id] && L.ctr[t.id]) {
     const [x1, y1] = L.ctr[u.id],
       [x2, y2] = L.ctr[t.id];
@@ -570,7 +574,7 @@ function updateStage() {
     const e = spr(u);
     if (u.gone) {
       if (e) {
-        e.closest('.cell').remove();
+        e.closest('.cell')!.remove();
         layoutStage();
         return;
       }
@@ -605,12 +609,12 @@ function updateStage() {
         gs.classList.toggle('dead', !u.alive);
       }
     }
-    e.querySelector<HTMLElement>('.sb i').style.width = (100 * u.hp) / u.maxhp + '%';
+    e.querySelector<HTMLElement>('.sb i')!.style.width = (100 * u.hp) / u.maxhp + '%';
     const sx = e.querySelector('.stx');
     if (sx) sx.innerHTML = statusHtml(u);
   });
 }
-function notice(title, text, ms = 1900) {
+function notice(title: string, text: string, ms = 1900) {
   if (window.FF) return Promise.resolve();
   return new Promise<void>((res) => {
     const e0 = screenEpoch;
@@ -635,15 +639,15 @@ function notice(title, text, ms = 1900) {
   });
 }
 const SFX = (() => {
-  let ctx,
-    m,
+  let ctx: AudioContext | undefined,
+    m!: GainNode,
     on = true;
   try {
     on = localStorage.getItem('sfx') !== 'off';
   } catch (e) {}
   const ac = () => {
     if (!ctx) {
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      ctx = new (window.AudioContext || window.webkitAudioContext!)();
       m = ctx.createGain();
       m.gain.value = 0.5;
       m.connect(ctx.destination);
@@ -705,7 +709,7 @@ const SFX = (() => {
     g.connect(m);
     src.start(s);
   };
-  const L = {
+  const L: Record<string, () => void> = {
     click: () => tone(700, 0.04, { v: 0.06 }),
     roll: () => {
       for (let i = 0; i < 5; i++)
@@ -760,7 +764,7 @@ const SFX = (() => {
       [523, 523, 523, 698, 659, 698, 784].forEach((f, i) => tone(f, 0.22, { v: 0.1, d: i * 0.14 })),
   };
   return {
-    play(n) {
+    play(n: string) {
       if (window.FF || !on || !L[n]) return;
       try {
         L[n]();
@@ -798,7 +802,7 @@ function leave() {
     (x) => ($(x).innerHTML = ''),
   );
   $('#game').hidden = true;
-  game = null;
+  game = null as unknown as Game; // no match: the screens check `game` before using it
   showMenu();
 }
 function buildChat() {
@@ -817,7 +821,7 @@ function sendChat() {
   uiSay(t);
   i.value = '';
 }
-function say(u, t) {
+function say(u: Unit, t: string) {
   if (!u || !game) return;
   t = String(t).slice(0, 60);
   const e = spr(u);
@@ -832,7 +836,7 @@ function say(u, t) {
   log(`<b>${u.name}</b>: ${esc(t)}`);
   SFX.play('chat');
 }
-function gtab(t) {
+function gtab(t: string) {
   game.tab = t;
   $('#game').dataset.tab = t;
   document
@@ -841,7 +845,7 @@ function gtab(t) {
 }
 /* ---------- Profile (local for now; shaped so an account/sync layer can plug in later) ---------- */
 const PROFILE_KEY = 'drpg_profile';
-const defProfile = () => ({
+const defProfile = (): Profile => ({
   v: 1,
   id: 'local-' + Math.random().toString(36).slice(2, 10),
   created: Date.now(),
@@ -861,10 +865,10 @@ const defProfile = () => ({
     mvps: 0,
   },
   online: { played: 0, wins: 0 },
-  heroes: {} as Record<string, { played: number; wins: number }>,
+  heroes: {},
   history: [],
 });
-let profile: ReturnType<typeof defProfile> & { owner?: string } = (() => {
+let profile: Profile = (() => {
   try {
     const o = JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'),
       d = defProfile(),
@@ -885,15 +889,15 @@ const saveProf = () => {
     if (typeof cloudQueue == 'function') cloudQueue();
   } catch (e) {}
 };
-const sprite = (k) => fig(k);
-const pnAttr = (u) =>
+const sprite = (k: string) => fig(k);
+const pnAttr = (u: Unit) =>
   typeof online != 'undefined' &&
   online.on &&
   online.started &&
-  online.ctl[u.minion ? u.owner : u.id]
+  online.ctl[u.minion ? u.owner! : u.id]
     ? ` style="cursor:pointer;text-decoration:underline dotted" onclick="event.stopPropagation();mpProfileUnit(${u.id})"`
     : '';
-function recordOnline(w) {
+function recordOnline(w: TeamId) {
   if (
     online.recorded === game ||
     profile.history.some((h) => h.room === online.code && h.seed === online.seed)
@@ -907,15 +911,16 @@ function recordOnline(w) {
     mv = mvp(),
     win = w === tm,
     st = profile.stats,
-    sum = (k) => us.reduce((n, u) => n + u[k], 0);
+    sum = (k: StatKey) => us.reduce((n, u) => n + u[k], 0);
   st.played++;
   profile.online.played++;
   if (win) {
     st.wins++;
     profile.online.wins++;
   }
-  for (const k of ['kills', 'deaths', 'assists', 'dealt', 'healed', 'taken']) st[k] += sum(k);
-  if (us.includes(mv)) st.mvps++;
+  for (const k of ['kills', 'deaths', 'assists', 'dealt', 'healed', 'taken'] as const)
+    st[k] += sum(k);
+  if (us.includes(mv!)) st.mvps++;
   us.forEach((u) => {
     const h = profile.heroes[u.hero] || (profile.heroes[u.hero] = { played: 0, wins: 0 });
     h.played++;
@@ -941,12 +946,12 @@ function recordOnline(w) {
     k: sum('kills'),
     d: sum('deaths'),
     a: sum('assists'),
-    mvp: us.includes(mv),
+    mvp: us.includes(mv!),
   });
   profile.history = profile.history.slice(0, 20);
   saveProf();
 }
-function recordMatch(w) {
+function recordMatch(w: TeamId) {
   if (typeof online != 'undefined' && online.on && online.started) return recordOnline(w);
   const me = esc((profile.name || '').trim()).toLowerCase();
   if (!me) return;
@@ -1005,7 +1010,7 @@ function showProfile() {
         () => {},
       );
 }
-function setName(v) {
+function setName(v: string) {
   if (typeof auth != 'undefined' && auth.user) return;
   const old = profile.name;
   profile.name = v;
@@ -1019,14 +1024,14 @@ function setName(v) {
 const pfSub = () =>
   profile.tagline ||
   (typeof auth != 'undefined' && auth.user
-    ? 'Online account · ' + auth.user.email
+    ? 'Online account · ' + auth.user!.email
     : 'Guest account, stored on this device');
-function setTag(v) {
+function setTag(v: string) {
   profile.tagline = v;
   saveProf();
   $('#pfSub').textContent = pfSub();
 }
-function setAvatar(k) {
+function setAvatar(k: string) {
   profile.avatar = k;
   saveProf();
   $('#pfAv').innerHTML = sprite(k);
@@ -1034,10 +1039,10 @@ function setAvatar(k) {
     .querySelectorAll<HTMLButtonElement>('.pfgrid button')
     .forEach((b) => b.classList.toggle('on', b.title == k));
 }
-let rsT;
-function resetStats(b) {
+let rsT: number | undefined;
+function resetStats(b: HTMLButtonElement) {
   if (!b.dataset.sure) {
-    b.dataset.sure = 1;
+    b.dataset.sure = '1';
     b.textContent = 'Click again to confirm';
     clearTimeout(rsT);
     rsT = setTimeout(() => {
@@ -1082,7 +1087,7 @@ function importProf() {
 function drawProfile() {
   const p = profile,
     s = p.stats,
-    tile = (l, v) => `<div class=pt><b>${v}</b><span>${l}</span></div>`,
+    tile = (l: string, v: string | number) => `<div class=pt><b>${v}</b><span>${l}</span></div>`,
     rate = s.played ? Math.round((100 * s.wins) / s.played) + '%' : '-',
     hs = Object.entries(p.heroes).sort((a, b) => b[1].played - a[1].played),
     av = HEROES[p.avatar] ? p.avatar : HERO_NAMES[0],
@@ -1096,7 +1101,7 @@ function drawProfile() {
 <h3>Career</h3><div class=ptiles>${tile('Matches', s.played)}${tile('Wins', s.wins)}${tile('Win rate', rate)}${tile('Kills', s.kills)}${tile('Deaths', s.deaths)}${tile('K/D', (s.kills / Math.max(1, s.deaths)).toFixed(2))}${tile('Assists', s.assists)}${tile('MVPs', s.mvps)}${tile('Damage dealt', s.dealt)}${tile('Healing', s.healed)}${tile('Damage taken', s.taken)}${tile('Favourite hero', hs[0] ? hs[0][0] : '-')}${tile('Online matches', on.played)}${tile('Online wins', on.wins)}${tile('Online win rate', on.played ? Math.round((100 * on.wins) / on.played) + '%' : '-')}</div>
 ${typeof verifiedBlock == 'function' ? verifiedBlock() : ''}<h3>Heroes played</h3>${hs.length ? `<table><tr><th>Hero<th>Played<th>Wins<th>Win rate</tr>${hs.map(([k, v]) => `<tr><td>${k}<td>${v.played}<td>${v.wins}<td>${Math.round((100 * v.wins) / v.played)}%</tr>`).join('')}</table>` : '<p class=st>No matches recorded yet.</p>'}
 <h3>Recent matches</h3>${p.history.length ? `<table><tr><th>Date<th>Mode<th>Opponent<th>Hero<th>Result<th>K / D / A<th></tr>${p.history.map((m) => `<tr><td>${new Date(m.t).toLocaleDateString()}<td>${m.online ? 'Online · ' : ''}${MODES[m.mode] || m.mode}<td>${m.online ? esc(m.opp || '-') : '-'}<td>${esc(m.hero)}<td>${m.win ? 'Win' : 'Loss'}<td>${m.k} / ${m.d} / ${m.a}<td>${m.mvp ? '<i class=tag>MVP</i>' : ''}</tr>`).join('')}</table>` : '<p class=st>Play a match (online matches always count) to start your history.</p>'}
-<h3>Account</h3>${acct ? `<p>Signed in as <b>${esc(auName())}</b> <span class=st>${esc(auth.user.email || '')}</span></p><div class=btns><button onclick="auOut(true)">Log out</button></div><div class=st style="margin-top:8px">Account ID: ${esc(String(auth.user.id).slice(0, 8))} · stats and history are saved to your account and follow you to any device. <span id="pfSync">${clText()}</span></div>` : `<p>Signed in as <b>Guest</b>. Log in or register to play online. Your stats and history stay on this device.</p><div class=btns><button onclick="auth.mode='in';mpOpen()">Log in</button><button onclick="auth.mode='up';mpOpen()">Register</button></div><div class=st style="margin-top:8px">Profile ID: ${esc(p.id)}</div>`}
+<h3>Account</h3>${acct ? `<p>Signed in as <b>${esc(auName())}</b> <span class=st>${esc(auth.user!.email || '')}</span></p><div class=btns><button onclick="auOut(true)">Log out</button></div><div class=st style="margin-top:8px">Account ID: ${esc(String(auth.user!.id).slice(0, 8))} · stats and history are saved to your account and follow you to any device. <span id="pfSync">${clText()}</span></div>` : `<p>Signed in as <b>Guest</b>. Log in or register to play online. Your stats and history stay on this device.</p><div class=btns><button onclick="auth.mode='in';mpOpen()">Log in</button><button onclick="auth.mode='up';mpOpen()">Register</button></div><div class=st style="margin-top:8px">Profile ID: ${esc(p.id)}</div>`}
 <h3>Your data</h3><textarea id="pfData" rows=5 placeholder="Export fills this box. Paste a profile here and press Import."></textarea><div class=st id="pfMsg" style="margin:6px 0"></div>
 <div class=btns><button onclick="exportProf()">Export</button><button onclick="importProf()">Import</button><button onclick="resetStats(this)">Reset stats</button></div>
 <div class=btns style="margin-top:20px"><button class="go" onclick="showMenu()">Back to menu</button></div>`;
@@ -1224,7 +1229,7 @@ function toPanel() {
   if (p.top >= 0 && p.top < innerHeight * 0.5) return;
   $('#panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-function pick(i) {
+function pick(i: number) {
   const r = corePick(i);
   if (r === 'sel') requestAnimationFrame(toTargets);
 }
@@ -1235,7 +1240,7 @@ const ICO: Record<string, string> = {
   death:
     '<path d="M3 7.5 A5 5 0 0 1 13 7.5 L13 10 L11 10 L11 13.5 L5 13.5 L5 10 L3 10 L3 7.5 Z M6.496 7.511 L6.343 7.32 L6.122 7.214 L5.878 7.214 L5.657 7.32 L5.504 7.511 L5.45 7.75 L5.504 7.989 L5.657 8.18 L5.878 8.286 L6.122 8.286 L6.343 8.18 L6.496 7.989 L6.55 7.75 Z M10.496 7.511 L10.343 7.32 L10.122 7.214 L9.878 7.214 L9.657 7.32 L9.504 7.511 L9.45 7.75 L9.504 7.989 L9.657 8.18 L9.878 8.286 L10.122 8.286 L10.343 8.18 L10.496 7.989 L10.55 7.75 Z" fill="currentColor" fill-rule="evenodd" stroke="none"/><path d="M3 7.5 A5 5 0 0 1 13 7.5 V10 H11 V13.5 H5 V10 H3 Z" fill="none"/>',
 };
-const ico = (t) =>
+const ico = (t: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.833" stroke-linecap="round" stroke-linejoin="round"><g>${ICO[t]}</g></svg>`;
 ICO.r1 =
   '<path d="M8 1.75 L13.375 4.875 L13.375 11.125 L8 14.25 L2.625 11.125 L2.625 4.875 L8 1.75 Z M9.994 9.204 L10.042 9.236 L10.25 9.292 L10.458 9.236 L10.611 9.083 L10.667 8.875 L10.611 8.667 L10.506 8.546 L8.256 6.796 L8.208 6.764 L8 6.708 L7.792 6.764 L7.744 6.796 L5.494 8.546 L5.389 8.667 L5.333 8.875 L5.389 9.083 L5.542 9.236 L5.75 9.292 L5.958 9.236 L6.006 9.204 L8 7.653 Z" fill="currentColor" fill-rule="evenodd" stroke="none"/><path d="M8 1.75 L13.375 4.875 L13.375 11.125 L8 14.25 L2.625 11.125 L2.625 4.875 L8 1.75 Z" fill="none"/>';
@@ -1251,20 +1256,26 @@ ICO.mvp =
   '<g><line x1="2.25" y1="2.5" x2="13.75" y2="2.5"/><path d="M4 2.5 L4 13.5 L8 11 L12 13.5 L12 2.5"/><path d="M8 4.5 L8.617 5.901 L10.14 6.055 L8.999 7.074 L9.323 8.57 L8 7.8 L6.677 8.57 L7.001 7.074 L5.86 6.055 L7.383 5.901 L8 4.5 Z"/></g>';
 ICO.crown =
   '<path d="M2 12.5 L1.5 5 L5 8 L8 3 L11 8 L14.5 5 L14 12.5 Z" fill="currentColor"/><path d="M2 14 H14"/>';
-const STATUS_MARKS = { '#': 'crown', '%': 'upg', '@': 'death', '^': 'buff', '!': 'debuff' };
-const rank = (u) => {
+const STATUS_MARKS: Record<string, string> = {
+  '#': 'crown',
+  '%': 'upg',
+  '@': 'death',
+  '^': 'buff',
+  '!': 'debuff',
+};
+const rank = (u: Unit) => {
   const n = u.sl[0] + u.sl[1];
   return n >= 2
     ? `<span class=rk title="${n} skill upgrades">${ico(n >= 4 ? 'r2' : 'r1')}</span>`
     : '';
 };
-const barFill = (k, p, st) => {
+const barFill = (k: string, p: number, st: string) => {
   p = Math.max(0, Math.min(1, p));
   const sh = game.shown && game.shown[k],
     from = sh != null ? sh / 100 : p;
   return `<i data-k="${k}" data-to="${p * 100}" style="width:${from * 100}%;${st}"></i>`;
 };
-const statRow = (t, p, txt, col, id) => {
+const statRow = (t: string, p: number, txt: string, col: string, id: number) => {
   p = Math.max(0, Math.min(1, p));
   const k = id + t;
   (game.pvn = game.pvn || {})[k] = p;
@@ -1278,13 +1289,13 @@ function mvpHtml() {
 }
 function board() {
   const mv = mvp(),
-    mx = (k) => Math.max(1, ...game.units.map((u) => u[k]));
+    mx = (k: StatKey) => Math.max(1, ...game.units.map((u) => u[k]));
   return game.teams
     .map((T) => {
       const us = game.units.filter((u) => u.team == T && !u.minion),
-        tot = (k) => sum(us.map((u) => u[k])),
+        tot = (k: StatKey) => sum(us.map((u) => u[k])),
         sc = hasRespawns() ? game.score[T] : tot('kills'),
-        db = (u, k) => `<td class=db style="--w:${(100 * u[k]) / mx(k)}%">${u[k]}`;
+        db = (u: Unit, k: StatKey) => `<td class=db style="--w:${(100 * u[k]) / mx(k)}%">${u[k]}`;
       return (
         `<section class="tb ${T}"><header><h3>${game.names[T]}</h3><div class=sc><small>${hasRespawns() ? 'Score' : 'Kills'}</small>${sc}</div></header>
  <table><tr><th>Hero<th>Kills<th>Deaths<th>Assists<th>Dmg dealt<th>Healing<th>Dmg taken<th>XP<th>Skills<th>${ico('mvp')}MVP</tr>` +
@@ -1299,7 +1310,7 @@ function board() {
     })
     .join('');
 }
-function setPanel(html, key) {
+function setPanel(html: string, key: string) {
   const p = $('#panel');
   if (game.pkey === key) {
     p.innerHTML = html;
@@ -1330,8 +1341,8 @@ function setPanel(html, key) {
 function render() {
   game.shown = game.shown || {};
   document.querySelectorAll<HTMLElement>('i[data-k]').forEach((i) => {
-    const w = i.parentElement.clientWidth;
-    if (w) game.shown[i.dataset.k] = (100 * i.getBoundingClientRect().width) / w;
+    const w = i.parentElement!.clientWidth;
+    if (w) game.shown![i.dataset.k!] = (100 * i.getBoundingClientRect().width) / w;
   });
   for (const T of game.teams)
     $('#t' + T).innerHTML =
@@ -1342,9 +1353,9 @@ function render() {
           const tg =
               game.sel &&
               !game.busy &&
-              targetsOf(game.sel, game.cur).includes(u) &&
+              targetsOf(game.sel, game.cur!).includes(u) &&
               !(game.pk || []).includes(u),
-            st = [];
+            st: string[] = [];
           if (!u.alive)
             st.push(
               u.perm
@@ -1385,13 +1396,13 @@ function render() {
             fx = pv0 == null ? '' : cur0 < pv0 - 0.001 ? 'hit' : cur0 > pv0 + 0.001 ? 'heal' : '';
           return `<div class="card ${T} ${fx} ${u.alive ? '' : 'dead'} ${game.cur == u && !winner() ? 'act' : ''} ${tg ? 'tgt' : ''}" title="${tip}" onclick="clickCard(${u.id})">
   <div class=hd><span class=nm><b>${u.hero}</b>${rank(u)}</span>${u.deaths ? `<span class=dc title="Deaths">${ico('death')}${u.deaths}</span>` : ''}</div><div class=pn${pnAttr(u)}>${u.pname}</div>${st.length ? `<div class=chips>${st.map((x) => `<i class="chip${x == '%Upgrade' ? ' up' : ''}">${STATUS_MARKS[x[0]] ? ico(STATUS_MARKS[x[0]]) + x.slice(1) : x}</i>`).join('')}</div>` : ''}
-  ${statRow('hp', u.hp / u.maxhp, u.hp + '/' + u.maxhp, 'var(--ok)', u.id)}${statRow('mp', u.mp / u.maxmp, u.mp + '/' + u.maxmp, 'var(--mp)', u.id)}${HEROES[u.hero].sh ? statRow('sh', u.shield / HEROES[u.hero].sh, u.shield + '/' + HEROES[u.hero].sh, 'var(--sh)', u.id) : ''}
+  ${statRow('hp', u.hp / u.maxhp, u.hp + '/' + u.maxhp, 'var(--ok)', u.id)}${statRow('mp', u.mp / u.maxmp, u.mp + '/' + u.maxmp, 'var(--mp)', u.id)}${HEROES[u.hero].sh ? statRow('sh', u.shield / HEROES[u.hero].sh!, u.shield + '/' + HEROES[u.hero].sh, 'var(--sh)', u.id) : ''}
   <div class=xp>${barFill(u.id + 'xp', (u.xp - (u.next - game.step)) / game.step, '')}</div></div>`;
         })
         .join('');
   const dm = hasRespawns(),
     kg = game.mode == 'king',
-    side = (T) => {
+    side = (T: TeamId) => {
       const us = game.units.filter((u) => u.team == T && !u.minion),
         al = living(us).length,
         K = kg ? game.units[game.kings[T]] : null,
@@ -1399,9 +1410,9 @@ function render() {
         pct = dm
           ? Math.min(100, (100 * sc) / game.goal)
           : kg
-            ? (100 * K.hp) / K.maxhp
+            ? (100 * K!.hp) / K!.maxhp
             : (100 * al) / us.length;
-      return `<div class="sd ${T}"><div class=tn>${game.names[T]}</div><div class=bg>${sc}</div><div class=sbar><i style="width:${pct}%"></i></div><div class=sub>${dm ? 'first to ' + game.goal : kg ? 'king ' + K.hp + '/' + K.maxhp + ' HP' : al + '/' + us.length + ' alive'}</div></div>`;
+      return `<div class="sd ${T}"><div class=tn>${game.names[T]}</div><div class=bg>${sc}</div><div class=sbar><i style="width:${pct}%"></i></div><div class=sub>${dm ? 'first to ' + game.goal : kg ? 'king ' + K!.hp + '/' + K!.maxhp + ' HP' : al + '/' + us.length + ' alive'}</div></div>`;
     };
   $('#score').innerHTML = game.teams.map(side).join('<div class=vs><span>VS</span></div>');
   $('#board').innerHTML = board();
@@ -1426,7 +1437,7 @@ function render() {
       `<h2> ${game.names[w]} wins!</h2>${mvpHtml()}<div class=btns style="margin-top:12px"><button class=go onclick="leave()">New game</button></div>`,
       'win',
     );
-  const u = game.cur;
+  const u = game.cur!;
   if (game.busy) return setPanel('Resolving...', 'busy');
   setPanel(
     `<h3>${u.name}'s turn (${game.names[u.team]}) — HP ${u.hp} · MP ${u.mp}</h3><small style="color:var(--mu)">${HEROES[u.hero].p}</small><div class=btns style="margin-top:10px">` +
@@ -1443,24 +1454,28 @@ function render() {
 const setup = {
     size: 5,
     mode: 'elim' as GameMode,
-    picks: { A: [], B: [], C: [], D: [] },
-    pn: { A: [], B: [], C: [], D: [] },
-    king: { A: 0, B: 0 },
+    /** Hero names per team, in seat order. */
+    picks: { A: [], B: [], C: [], D: [] } as Record<TeamId, string[]>,
+    /** Player names per team, in seat order. */
+    pn: { A: [], B: [], C: [], D: [] } as Record<TeamId, string[]>,
+    /** Index of each team's king (Protect the King). */
+    king: { A: 0, B: 0 } as Record<TeamId, number>,
     ffaN: 3,
-    slot: null,
-    pend: null,
+    /** The slot open in the hero picker (team, index), and the hero chosen there. */
+    slot: null as [TeamId, number] | null,
+    pend: null as string | null,
     /* player numbers shown as placeholders, rebuilt by buildSetup */
     nums: undefined as Record<string, number> | undefined,
   },
   HERO_NAMES = Object.keys(HEROES).filter((k) => !HEROES[k].hid);
-const MODES = {
+const MODES: Record<string, string> = {
   elim: 'Elimination',
   dm: 'Deathmatch',
   king: 'Protect the King',
   crown: 'Crown',
   ffa: 'Free-for-all',
 };
-const MLABEL = {
+const MLABEL: Record<string, string> = {
   elim: 'Elimination',
   dm: 'Deathmatch',
   king: 'Protect',
@@ -1468,7 +1483,7 @@ const MLABEL = {
   ffa: 'Free for All',
 };
 /* artwork per game mode: save a file next to index.html and name it here, e.g. {elim:'mode-elim.png'}; '' keeps the grey square */
-const MODE_ART = { elim: '', dm: '', king: '', crown: '', ffa: '' };
+const MODE_ART: Record<string, string> = { elim: '', dm: '', king: '', crown: '', ffa: '' };
 const MODE_DESC = {
   elim: 'Knock out every enemy hero. The last team standing wins.',
   dm: 'Heroes respawn. The first team to the kill goal wins.',
@@ -1481,7 +1496,7 @@ const teamLetters = () =>
   setup.mode == 'ffa' ? 'ABCD'.slice(0, setup.ffaN).split('') : ['A', 'B'];
 function buildSetup() {
   if (setup.pn.A[0] === undefined && profile.name) setup.pn.A[0] = profile.name;
-  const old = {};
+  const old: Record<TeamId, string> = {};
   for (const q of 'ABCD') {
     const e = document.getElementById('name' + q) as HTMLInputElement | null;
     if (e && e.type !== 'hidden') old[q] = e.value;
@@ -1508,7 +1523,7 @@ function buildSetup() {
   const goalOn = setup.mode == 'dm' || setup.mode == 'crown';
   $('#goalL').hidden = !goalOn;
   if (goalOn)
-    $('#goalL').firstElementChild.textContent =
+    $('#goalL').firstElementChild!.textContent =
       setup.mode == 'crown' ? 'Points to Win' : 'Kills to Win';
   for (const t of TLs) {
     const p = setup.picks[t];
@@ -1519,17 +1534,17 @@ function buildSetup() {
         HERO_NAMES.find(
           (k) =>
             !p.includes(k) && !TLs.slice(0, TLs.indexOf(t)).some((q) => setup.picks[q].includes(k)),
-        ) || HERO_NAMES.find((k) => !p.includes(k)),
+        ) || HERO_NAMES.find((k) => !p.includes(k))!,
       );
   }
   let h = '',
     num = 0;
-  const rows = (q) => {
+  const rows = (q: TeamId) => {
     const p = setup.picks[q];
     return p
       .map((k, i) => {
         num++;
-        setup.nums[q + i] = num;
+        setup.nums![q + i] = num;
         return (
           `<div class="su-player${setup.mode == 'king' ? ' hasking' : ''}">` +
           `<span class="su-plab" aria-hidden="true">Player ${String(num).padStart(2, '0')}:</span>` +
@@ -1562,8 +1577,9 @@ function buildSetup() {
   $('#slots').innerHTML = h;
   $('#slots').classList.toggle('many', TLs.length > 2);
 }
-const A = (...x) => [1, 2, 3].map((L) => `+${2 * L} damage` + (x.length ? ' · ' + x[L - 1] : ''));
-const UPGRADE_TEXT = {
+const A = (...x: string[]) =>
+  [1, 2, 3].map((L) => `+${2 * L} damage` + (x.length ? ' · ' + x[L - 1] : ''));
+const UPGRADE_TEXT: Record<string, string[]> = {
   'Cross Slash': A('splash 70%', 'splash 90%', 'splash 100%'),
   'Shield Bash': ['stun on 3+', 'stun on 2+', 'stun on 1+'],
   'Brutal Consequence': A('penalty lasts 1 turn', 'no penalty', 'no penalty'),
@@ -1631,15 +1647,15 @@ const UPGRADE_TEXT = {
     'jackpot on 3+, no death on 1, damage 3',
   ],
 };
-let treeView: { k?: string; u?: any } = {};
-function openTree(k, u) {
+let treeView: { k?: string; u?: Unit } = {};
+function openTree(k: string, u?: Unit) {
   treeView = { k, u };
   drawTree();
   $('#tree').hidden = false;
 }
 function drawTree() {
   const { k, u } = treeView,
-    h = HEROES[k],
+    h = HEROES[k!],
     inGame = game && !$('#game').hidden;
   $('#trTabs').innerHTML = (
     inGame
@@ -1672,7 +1688,7 @@ function drawTree() {
       .join('') +
     '</div><div class=st>Every level also lowers the MP cost by 1 (minimum 1). Upgrades are earned with XP during the match.</div>';
 }
-function openPick(t, i) {
+function openPick(t: TeamId, i: number) {
   setup.slot = [t, i];
   setup.pend = setup.picks[t][i];
   $('#pkTitle').textContent = `${$('#name' + t).value || 'Team ' + t} — Player ${i + 1}`;
@@ -1683,7 +1699,7 @@ function openPick(t, i) {
   $('#picker').hidden = false;
 }
 /* the roster shows hero names; a player's own name is set here */
-function pickerName(v) {
+function pickerName(v: string) {
   if (!setup.slot) return;
   const [t, i] = setup.slot;
   setup.pn[t][i] = v;
@@ -1700,7 +1716,7 @@ function pickerName(v) {
   } catch (e) {}
 }
 function drawPick() {
-  const [t, i] = setup.slot,
+  const [t, i] = setup.slot!,
     p = setup.picks[t];
   $('#pkGrid').innerHTML = HERO_NAMES.map((k) => {
     const taken = p.includes(k) && p[i] != k;
@@ -1716,7 +1732,7 @@ function drawPick() {
 }
 function confirmPick() {
   if (!setup.pend) return;
-  const [t, i] = setup.slot;
+  const [t, i] = setup.slot!;
   setup.picks[t][i] = setup.pend;
   closePick();
   buildSetup();
@@ -1724,7 +1740,7 @@ function confirmPick() {
   if (b && matchMedia('(hover:hover)').matches) b.focus({ preventScroll: true });
 }
 function randPick() {
-  const [t, i] = setup.slot;
+  const [t, i] = setup.slot!;
   const f = HERO_NAMES.filter((k) => !setup.picks[t].includes(k) || setup.picks[t][i] == k);
   setup.pend = f[Math.floor(Math.random() * f.length)];
   drawPick();
@@ -1736,7 +1752,7 @@ async function start() {
   const TLs = teamLetters(),
     nn = setup.mode == 'ffa' ? 1 : setup.size;
   let nx = 0;
-  const pn = {};
+  const pn: Record<TeamId, string[]> = {};
   for (const t of TLs) {
     pn[t] = [];
     for (let i = 0; i < nn; i++) {
@@ -1773,23 +1789,25 @@ async function start() {
   render();
 }
 const ARABIC_SCRIPT = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
-function tagFa(root) {
-  const f = (i) => {
+function tagFa(root: Node) {
+  const f = (i: HTMLInputElement | HTMLTextAreaElement) => {
     i.setAttribute('dir', 'auto');
     i.classList.toggle('fa', ARABIC_SCRIPT.test(i.value));
   };
-  if (root.matches && root.matches('input,textarea')) f(root);
-  if (root.querySelectorAll) root.querySelectorAll('input,textarea').forEach(f);
+  const el = root as Element;
+  if (el.matches && el.matches('input,textarea')) f(el as HTMLInputElement);
+  if (el.querySelectorAll)
+    el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input,textarea').forEach(f);
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let n;
   while ((n = w.nextNode()))
-    if (ARABIC_SCRIPT.test(n.nodeValue) && n.parentElement) n.parentElement.classList.add('fa');
+    if (ARABIC_SCRIPT.test(n.nodeValue!) && n.parentElement) n.parentElement.classList.add('fa');
 }
 new MutationObserver((ms) =>
   ms.forEach((m) =>
     m.addedNodes.forEach((n) => {
       if (n.nodeType == 1) tagFa(n);
-      else if (n.nodeType == 3 && ARABIC_SCRIPT.test(n.nodeValue) && n.parentElement)
+      else if (n.nodeType == 3 && ARABIC_SCRIPT.test(n.nodeValue!) && n.parentElement)
         n.parentElement.classList.add('fa');
     }),
   ),

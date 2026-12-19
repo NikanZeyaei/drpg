@@ -1,20 +1,57 @@
 // Decides whether a room's message log is a genuine, finished match, and who gets credit.
 // rows: [{id, uid, created_at, msg}] in id order, straight from the drpg_log table. uid is filled in by the database
 // from the sender's login (the sender cannot choose it); msg is whatever the sender typed, so nothing in it is trusted.
-import { replayMatch } from './replay.mjs';
+import { replayMatch } from './replay.ts';
+import type { LogMessage } from './replay.ts';
+
+/** A row of the drpg_log table. */
+export interface LogRow {
+  id: number;
+  uid: string;
+  created_at: string;
+  msg: unknown;
+}
+
+/** An account's numbers from one match, as drpg_apply_match takes them. */
+export interface PlayerResult {
+  uid: string;
+  win: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  dealt: number;
+  healed: number;
+  taken: number;
+  mvp: number;
+  /** Hero -> games played and won with it. */
+  heroes: Record<string, { played: number; wins: number }>;
+}
+
+export type VerifyResult =
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      seed: number;
+      winner: string;
+      tick: number;
+      players: PlayerResult[];
+      applied: number;
+      dropped: number;
+    };
+
 export const MIN_TICKS = 8; // shorter matches do not count towards stats
 export const MAX_ROWS = 6000;
-export async function verifyRows(rows, hostUid) {
+export async function verifyRows(rows: unknown, hostUid: unknown): Promise<VerifyResult> {
   if (!Array.isArray(rows) || !rows.length) return { ok: false, error: 'empty log' };
   if (rows.length > MAX_ROWS) return { ok: false, error: 'log too long' };
   if (!hostUid) return { ok: false, error: 'unknown room owner' };
   // 1. who sent what: a client id belongs to the first account that used it; anything claiming it from another account is ignored
-  const uidOf = {},
-    seen = new Set(),
-    msgs = [];
-  for (const r of rows) {
-    const m = r && r.msg;
-    if (!m || typeof m !== 'object' || typeof m.c !== 'string' || !r.uid) continue;
+  const uidOf: Record<string, string> = {},
+    seen = new Set<unknown>(),
+    msgs: LogMessage[] = [];
+  for (const r of rows as (LogRow | null)[]) {
+    const m = (r && r.msg) as LogMessage | null;
+    if (!r || !m || typeof m !== 'object' || typeof m.c !== 'string' || !r.uid) continue;
     if (uidOf[m.c] === undefined) uidOf[m.c] = r.uid;
     else if (uidOf[m.c] !== r.uid) continue;
     if (m.u) {
@@ -35,11 +72,12 @@ export async function verifyRows(rows, hostUid) {
   const s = res.summary;
   if (!(s.tick >= MIN_TICKS)) return { ok: false, error: 'match too short' };
   // 3. credit: the account sitting in a hero's seat when the match started
-  const n = start.snap.cfg.size,
-    byUid = {},
-    teams = {};
+  const snap = start.snap!,
+    n = snap.cfg.size as number, // replayMatch has checked it
+    byUid: Record<string, PlayerResult> = {},
+    teams: Record<string, Set<string>> = {};
   for (const u of s.units) {
-    const client = u.team === 'A' ? start.snap.ctl['A' + u.id] : start.snap.ctl['B' + (u.id - n)];
+    const client = u.team === 'A' ? snap.ctl['A' + u.id] : snap.ctl['B' + (u.id - n)];
     const uid = uidOf[client];
     if (!uid) return { ok: false, error: 'a seat has no verified account' };
     (teams[uid] = teams[uid] || new Set()).add(u.team);
@@ -55,7 +93,8 @@ export async function verifyRows(rows, hostUid) {
       mvp: 0,
       heroes: {},
     });
-    for (const k of ['kills', 'deaths', 'assists', 'dealt', 'healed', 'taken']) p[k] += u[k] | 0;
+    for (const k of ['kills', 'deaths', 'assists', 'dealt', 'healed', 'taken'] as const)
+      p[k] += u[k] | 0;
     if (s.mvp === u.id) p.mvp = 1;
     const h = (p.heroes[u.hero] = p.heroes[u.hero] || { played: 0, wins: 0 });
     h.played++;
@@ -67,8 +106,8 @@ export async function verifyRows(rows, hostUid) {
   if (players.length < 2) return { ok: false, error: 'a match needs two different accounts' };
   return {
     ok: true,
-    seed: start.seed >>> 0,
-    winner: s.winner,
+    seed: Number(start.seed) >>> 0,
+    winner: s.winner!, // set, since the match is finished
     tick: s.tick,
     players,
     applied: res.applied,

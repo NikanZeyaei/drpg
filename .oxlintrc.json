@@ -11,6 +11,7 @@
   "ignorePatterns": [
     "app/**/*.js",
     "supabase/functions/verify-match/engine.mjs",
+    "supabase/functions/verify-match/engine.d.mts",
     "supabase/.temp/**",
     "verify/fixtures/**"
   ],

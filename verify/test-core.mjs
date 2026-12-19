@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { verifyRows } from '../supabase/functions/verify-match/verify-core.mjs';
+import { verifyRows } from '../supabase/functions/verify-match/verify-core.ts';
 const dir = new URL('./fixtures/', import.meta.url).pathname;
 let fail = 0;
 const ok = (c, name, extra = '') => {

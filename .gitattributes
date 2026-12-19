@@ -6,3 +6,4 @@
 app/*.js linguist-generated=true
 app/config.js linguist-generated=false
 supabase/functions/verify-match/engine.mjs linguist-generated=true
+supabase/functions/verify-match/engine.d.mts linguist-generated=true

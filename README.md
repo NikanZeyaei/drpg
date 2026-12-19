@@ -53,15 +53,15 @@ Stats are written only by the function, once per match, and players cannot write
 
 The game's code is TypeScript in `src/`. Each file compiles to one plain script in `app/` (`src/ui.ts` → `app/ui.js`, the service worker `src/sw/sw.ts` → `app/sw.js`); there is no bundler, and `app/` stays a folder you can upload as it is. Edit `src/` (never the compiled `app/*.js`), and edit `app/index.html`, `app/styles.css` and the images directly.
 
-One-time setup: Node 20 or newer, Python 3 and [pnpm](https://pnpm.io), then `pnpm install` (this also installs a pre-commit hook that checks formatting, lint and types).
+One-time setup: Node 22.18 or newer, Python 3 and [pnpm](https://pnpm.io), then `pnpm install` (this also installs a pre-commit hook that checks formatting, lint and types).
 
-Then run `pnpm build` (it runs `build.py`). It compiles `src/` into `app/`, refreshes the version stamp, the service worker's version, the server copy of the rules (`supabase/functions/verify-match/engine.mjs`) and the setup SQL shown in the app. Commit the compiled files too: the hosting workflows publish `app/` as it is. **If you change `src/engine.ts`, redeploy the function** (step 3), otherwise the server would check matches with old rules.
+Then run `pnpm build` (it runs `build.py`). It compiles `src/` into `app/`, refreshes the version stamp, the service worker's version, the server copy of the rules (`supabase/functions/verify-match/engine.mjs` and its types) and the setup SQL shown in the app. Commit the compiled files too: the hosting workflows publish `app/` as it is. **If you change `src/engine.ts`, redeploy the function** (step 3), otherwise the server would check matches with old rules.
 
 | Command          | What it does                                                                                  |
 | ---------------- | --------------------------------------------------------------------------------------------- |
 | `pnpm build`     | Compile and stamp everything (run before committing).                                         |
 | `pnpm check`     | Everything CI checks except the build: format, lint, types, tests.                            |
-| `pnpm typecheck` | TypeScript type check (`tsc`), no output written.                                             |
+| `pnpm typecheck` | Type checks: `tsc` for the game, `deno check` for the server function. No output written.     |
 | `pnpm lint`      | [oxlint](https://oxc.rs/docs/guide/usage/linter); `pnpm lint:fix` fixes what it can.          |
 | `pnpm fmt`       | Format with [oxfmt](https://oxc.rs/docs/guide/usage/formatter); `pnpm fmt:check` only checks. |
 | `pnpm test`      | The verification tests in `verify/`.                                                          |

@@ -185,6 +185,9 @@ interface Unit {
   gone?: boolean;
 }
 
+/** A unit's numeric match stats (the scoreboard columns). */
+type StatKey = 'kills' | 'deaths' | 'assists' | 'dealt' | 'healed' | 'taken' | 'xp';
+
 /** Setup handed to newGame(). */
 interface GameConfig {
   mode: GameMode;
@@ -244,14 +247,30 @@ interface Game {
   credit?: Unit | null;
 
   /* ---- set and used only by the screen code (ui.ts) ---- */
-  lay?: any;
+  /** Where each unit stands on the stage. */
+  lay?: StageLayout;
+  /** Bar key -> width (%) it is drawn at now, so bars animate from there. */
   shown?: Record<string, number>;
-  pv?: Record<string, any>;
-  pvn?: Record<string, any>;
+  /** Bar key -> fill (0–1) at the last panel draw, and for the draw in progress. */
+  pv?: Record<string, number>;
+  pvn?: Record<string, number>;
   won?: number;
+  /** Panel state at its last draw, to skip redraws that change nothing. */
   pkey?: string;
-  ph?: any;
+  /** Timer that settles the bars after a panel draw. */
+  ph?: number;
   tab?: string;
+}
+
+/** Stage positions, worked out from the living units each time the stage is laid out. */
+interface StageLayout {
+  /** Unit id -> x, y in pixels. */
+  pos: Record<number, [number, number]>;
+  /** Unit id -> x, y and scale. */
+  ctr: Record<number, [number, number, number]>;
+  /** Scale for the stage width. */
+  k: number;
+  teams: TeamId[];
 }
 
 /** Result of one move in ruleStep(). */
@@ -292,4 +311,92 @@ interface RoomMessage {
   to?: unknown;
   /** Server time the message was stored. */
   _ts?: number;
+}
+
+/* ---- the engine as a module ----
+   build.py wraps the compiled engine in createEngine(host) for the server
+   (supabase/functions/verify-match/engine.mjs) and generates engine.d.mts from this file. */
+
+/** The screen hooks the engine calls. The browser defines them in ui.ts; the server passes
+    do-nothing stand-ins to createEngine(). Must match `host` in build.py. */
+interface EngineHost {
+  /** Appends a line of HTML to the match log. */
+  log(html: string): void;
+  /** Shows dice being rolled, with a label and a note. */
+  show(label: string, dice: number[], note?: string): Promise<void>;
+  /** Redraws the board. */
+  render(): void;
+  /** Floats a number or word over a unit (`cls` picks the colour, e.g. 'hl' for heals). */
+  fxNum(u: Unit, text: string, cls?: string): void;
+  /** Hit animation for `damage` on a unit. */
+  fxHit(u: Unit, damage: number): void;
+  /** Shows who acts with which action (and on whom). */
+  stageAct(u: Unit, a: Action, t?: Unit): void;
+  stageReset(): void;
+  /** Called after every action, once the game is idle again. */
+  afterRun(): void;
+  /** A minion `m` was summoned by `owner`. */
+  onSpawn(m: Unit, owner: Unit): void;
+  /** Shows a message that waits for a click or a timeout. */
+  notice(title: string, text: string, ms?: number): Promise<void>;
+  /** An icon as inline SVG HTML. */
+  ico(name: string): string;
+  SFX: { play(name: string): void };
+  /** Waits `ms` (skipped while fast-forwarding). */
+  sleep(ms: number): Promise<void>;
+}
+
+/** One hero's numbers in a match summary. */
+interface UnitSummary {
+  id: number;
+  hero: string;
+  team: TeamId;
+  kills: number;
+  deaths: number;
+  assists: number;
+  dealt: number;
+  healed: number;
+  taken: number;
+}
+
+/** Final numbers of a match, from summarize() (used for stats and server verification). */
+interface MatchSummary {
+  /** Winning team, or null while the match is still running. */
+  winner: TeamId | null;
+  /** Unit id of the most valuable player (null while running). */
+  mvp: number | null;
+  tick: number;
+  /** Every hero, without summoned minions. */
+  units: UnitSummary[];
+}
+
+/** What createEngine() returns. Must match the object build.py returns
+    (checked by src/engine-api.check.ts). */
+interface EngineApi {
+  newGame(cfg: GameConfig): { error?: string };
+  /** Moves to the next turn that needs a player (runs automatic turns on the way). */
+  advance(): Promise<void>;
+  /** Applies, waits on or drops one room message (see RuleContext). */
+  ruleStep(
+    m: RoomMessage,
+    x: RuleContext,
+    exec: (f: string, args: unknown[]) => unknown,
+  ): StepResult;
+  /** The 'pick' move: choose action `i` of the current unit. */
+  corePick(i: number): unknown;
+  /** The 'clickCard' move: aim the chosen action at unit `id`. */
+  clickCard(id: number): unknown;
+  /** The 'upg' move: spend an upgrade point on skill `i`. */
+  upg(i: number): void;
+  /** Winning team, or null/undefined while the match is running. */
+  winner(): TeamId | null | undefined;
+  summarize(): MatchSummary;
+  /** Seeds the dice. Every client and the server use the room's seed. */
+  seedRng(v: number): void;
+  /** Actions unit `u` can choose from. */
+  acts(u: Unit): Action[];
+  /** Units action `a` by `u` can be aimed at. */
+  targets(a: Action, u: Unit): Unit[];
+  /** The running match. */
+  getG(): Game;
 }

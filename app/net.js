@@ -38,7 +38,7 @@ const online = {
     hostId: null,
     bus: null,
     tr: null,
-    seats: {} /* seat role (A0, B1, …) → client id */,
+    seats: {},
     ping: {},
     pingT: {},
     pingIv: 0,
@@ -53,8 +53,8 @@ const online = {
     okey: '',
     lastCfg: '',
     recorded: null,
-    /* set later in a session */
-    sb: undefined /* the Supabase transport, created on first use */,
+    /* set later in a session (see OnlineState) */
+    sb: undefined,
     flushing: undefined,
     fitting: undefined,
     hostStart: undefined,
@@ -62,12 +62,12 @@ const online = {
     tt0: undefined,
     toSent: undefined,
     verr: undefined,
-    rx: undefined /* replay context for ruleStep */,
+    rx: undefined,
 };
 /* the local (offline) versions; online play wraps them below by reassigning the globals */
 const localFns = { pick, clickCard, upg, render, buildSetup, buildChat, leave, showMenu };
 const sbLoad = () => new Promise((ok, no) => {
-    if (window.supabase && supabase.createClient)
+    if (window.supabase && 'createClient' in supabase)
         return ok();
     const e = document.createElement('script');
     e.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
@@ -113,7 +113,11 @@ function sbTransport() {
         hb = setInterval(() => d.rpc('drpg_beat', { p_code: c, p_role: role, p_client: id }).then(() => { }, () => { }), 10000);
     };
     /* uid and created_at are written by the database, not by the sender: that is what makes them safe to trust */
-    const wrap = (r) => ({ ...r.msg, _ts: Date.parse(r.created_at), _uid: r.uid });
+    const wrap = (r) => ({
+        ...r.msg,
+        _ts: Date.parse(r.created_at),
+        _uid: r.uid,
+    });
     return {
         async exists(c) {
             const d = await init(), r = await d.from('drpg_rooms').select('code').eq('code', c).limit(1);
@@ -602,7 +606,13 @@ create function drpg_cleanup() returns void
   delete from drpg_rooms where created_at < now() - interval '1 day';
 $$;
 revoke all on function drpg_cleanup from public, anon, authenticated;`;
-const auth = { user: null, mode: 'in', ready: false };
+const auth = {
+    /** The signed-in account (null when signed out or not checked yet). */
+    user: null,
+    /** Which form the login box shows: log in or register. */
+    mode: 'in',
+    ready: false,
+};
 const auName = () => auth.user
     ? (auth.user.user_metadata || {}).username || (auth.user.email || '').split('@')[0]
     : '';
@@ -637,9 +647,10 @@ function auAdopt() {
     if (typeof menuUser === 'function')
         setTimeout(menuUser, 0);
     const n = auName();
-    if (profile.owner && profile.owner !== auth.user.id)
+    const user = auth.user;
+    if (profile.owner && profile.owner !== user.id)
         return;
-    profile.account = { type: 'account', email: auth.user.email, token: null };
+    profile.account = { type: 'account', email: user.email, token: null };
     if (n)
         profile.name = n;
     try {
@@ -728,7 +739,12 @@ async function auSubmit0() {
     }
 }
 /* ---- cloud profile: one row per account in drpg_profiles; this device keeps a local copy and syncs it ---- */
-const cloudSync = { state: 'idle', t: null, loading: false };
+const cloudSync = {
+    state: 'idle',
+    /** Pending save timer. */
+    t: null,
+    loading: false,
+};
 const clText = () => ({
     saving: 'Saving to your account…',
     saved: 'Synced to your account',
@@ -752,7 +768,7 @@ const cloudData = () => ({
 function cloudQueue() {
     if (!auth.user || cloudSync.loading)
         return;
-    clearTimeout(cloudSync.t);
+    clearTimeout(cloudSync.t ?? undefined);
     clState('saving');
     cloudSync.t = setTimeout(() => {
         cloudSync.t = null;
@@ -788,8 +804,10 @@ async function cloudFlush() {
 function clMerge(a, b) {
     const o = { ...a };
     o.stats = { ...a.stats };
-    for (const k in b.stats)
-        o.stats[k] = (o.stats[k] || 0) + b.stats[k];
+    for (const k in b.stats) {
+        const key = k;
+        o.stats[key] = (o.stats[key] || 0) + b.stats[key];
+    }
     o.online = {
         played: (a.online.played || 0) + (b.online ? b.online.played : 0),
         wins: (a.online.wins || 0) + (b.online ? b.online.wins : 0),
@@ -1075,11 +1093,12 @@ async function mpJoin0(codeArg) {
         return mpErr('Enter the 5-letter room code');
     try {
         mpErr('Joining…');
-        if (!(await online.tr.exists(code)))
+        const tr = online.tr;
+        if (!(await tr.exists(code)))
             return mpErr('Room not found');
         let seat = null;
         for (const r of SEATPREF)
-            if (await online.tr.claim(code, r, online.id)) {
+            if (await tr.claim(code, r, online.id)) {
                 seat = r;
                 break;
             }
@@ -1240,7 +1259,7 @@ async function mpEnter(code, seat, rejoin) {
     if (!rejoin) {
         setup.mode = 'elim';
         setup.size = Math.max(2, Math.min(setup.size || 3, 5));
-        setup.pn[online.team][+seat[1]] = profile.name || 'Player';
+        setup.pn[seat[0]][+seat[1]] = profile.name || 'Player';
     }
     mpSave();
     let real = null, ok, fail;
@@ -1369,8 +1388,8 @@ function mpMsg(m) {
     else if (m.t == 'cfg' && (!online.host || online.hist)) {
         setup.mode = m.mode;
         setup.size = m.size;
-        $('#goal').value = m.goal;
-        $('#xp').value = m.xp;
+        $('#goal').value = String(m.goal);
+        $('#xp').value = String(m.xp);
         $('#ttl').value = String(m.ttl || 0);
         if (!online.hist) {
             mpUnready();
@@ -1420,7 +1439,7 @@ function mpCfg() {
         size: setup.size,
         goal: +$('#goal').value || 20,
         xp: +$('#xp').value || 25,
-        ttl: +($('#ttl') || {}).value || 0,
+        ttl: +($('#ttl') || { value: '' }).value || 0,
     };
 }
 /* send what this player controls (hero picks, names) so everyone's lobby matches */
@@ -1481,7 +1500,7 @@ async function mpMove(role) {
             online.tr.release(online.code, old);
         }
         catch (e) { }
-        setup.pn[online.team][+role[1]] = profile.name || 'Player';
+        setup.pn[role[0]][+role[1]] = profile.name || 'Player';
         online.sent = '';
         mpUnready();
         mpSave();
@@ -1740,8 +1759,12 @@ const vsText = () => ({
         (online.verr ? ' (' + esc(online.verr) + ')' : '') +
         ' — try again later',
     unavailable: 'Result not verified (verification is not set up on this server)',
-})[online.vstate] || '';
-const verifiedStats = { own: null, busy: false };
+}[online.vstate] || '');
+const verifiedStats = {
+    /** My verified record: null until loaded, false when there is none. */
+    own: null,
+    busy: false,
+};
 async function statsOf(uid) {
     const d = await sbClient(), r = await d.from('drpg_stats').select('*').eq('user_id', uid).maybeSingle();
     return r.data || null;
@@ -1812,7 +1835,12 @@ function mpGo() {
             snap.ctl[t + i] = c;
             pn.push((setup.pn[t][i] || nmOf(c)).slice(0, 16));
         }
-        snap[t] = { name: online.tn[t] || 'Team ' + t, picks: p, pn, king: setup.king[t] || 0 };
+        snap[t] = {
+            name: online.tn[t] || 'Team ' + t,
+            picks: p,
+            pn,
+            king: setup.king[t] || 0,
+        };
     }
     online.hostStart = 1;
     mpSend({ t: 'start', seed: Math.floor(Math.random() * 4294967296), snap, v: myVersion() });
@@ -1840,8 +1868,8 @@ function mpBegin(m) {
     online.hostId = m.c;
     setup.mode = n.cfg.mode;
     setup.size = sz;
-    $('#goal').value = n.cfg.goal;
-    $('#xp').value = n.cfg.xp;
+    $('#goal').value = String(n.cfg.goal);
+    $('#xp').value = String(n.cfg.xp);
     for (const q of 'AB') {
         setup.picks[q] = n[q].picks.slice();
         setup.pn[q] = n[q].pn.slice();
@@ -1857,7 +1885,7 @@ function mpBegin(m) {
     online.afk = {};
     online.rx = {
         ctl: online.ctl,
-        hostId: online.hostId,
+        hostId: m.c,
         limit: online.limit,
         afk: online.afk,
         lastTs: m._ts || 0,
@@ -1887,11 +1915,13 @@ function mpBegin(m) {
     });
     mpBars();
 }
+/** Runs a move with the offline function (the moves take one number each). */
+const runMove = (f, a) => localFns[f](...a);
 /* gate the in-game inputs: only the player who controls the hero whose turn it is may act. A move is only sent here; it is applied
    (by everyone, including the sender) when it comes back through the room log, which keeps the order identical everywhere. */
 function mpAct(f, a) {
     if (!online.on || !online.started)
-        return localFns[f](...a);
+        return runMove(f, a);
     const u = game && game.cur;
     if (!u ||
         game.busy ||
@@ -1936,7 +1966,7 @@ setInterval(() => {
         return;
     }
     /* whether a move applies, waits or is dropped is decided by ruleStep in engine.js (the server replay uses the same function) */
-    const r = ruleStep(m, online.rx, (f, a) => localFns[f](...a));
+    const r = ruleStep(m, online.rx, runMove);
     if (r.st == 'wait') {
         if (!game.busy && m.t != 'ctl' && Date.now() - m.t0 > 8000) {
             online.q.shift();
@@ -1976,7 +2006,7 @@ function uiSay(t) {
     say(u, t);
 }
 globalThis.render = function () {
-    const r = localFns.render.apply(this, arguments);
+    const r = localFns.render.call(this);
     if (online.on && online.started)
         mpBars();
     return r;
