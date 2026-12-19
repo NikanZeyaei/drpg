@@ -248,7 +248,11 @@
         <div class="btns" style="justify-content: flex-end; margin-bottom: 12px">
           <button class="snd" onclick="SFX.toggle()">Sound: on</button
           ><button onclick="openGuide()">Guide</button><button onclick="askLeave()">Menu</button
-          ><button onclick="openTree(G.cur ? G.cur.hero : G.units[0].hero, G.cur || G.units[0])">
+          ><button
+            onclick="
+              openTree(game.cur ? game.cur.hero : game.units[0].hero, game.cur || game.units[0])
+            "
+          >
             Skill trees
           </button>
         </div>

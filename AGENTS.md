@@ -18,6 +18,8 @@ DRPG is a turn-based dice RPG for 2 to 10 players, shipped as an installable web
 | `src/fade.ts`, `src/pwa.ts`                  | Screen crossfades, service worker registration and the update banner.                                                        |
 | `src/sw/sw.ts`                               | Service worker. Its own TypeScript project (`src/sw/tsconfig.json`, WebWorker types, `strict: true`).                        |
 | `src/globals.d.ts`                           | Ambient types: `SUPABASE_CONFIG`, `BUILD`, the Supabase UMD global, extra `window` fields.                                   |
+| `src/game-types.d.ts`                        | Game model types: `Unit`, `Game`, `Action`, `Hero`, `GameConfig`, room-message types. Every field documented.                |
+| `src/engine-host.d.ts`                       | The screen hooks the engine calls (`log`, `show`, `render`, …), typed. Only used by the strict engine check.                 |
 | `app/`                                       | The deployable site. `index.html`, `styles.css`, images and `manifest.webmanifest` are edited here directly.                 |
 | `app/*.js`                                   | **Generated** by `tsc` from `src/`, except `config.js`. Committed, because hosting publishes `app/` as is.                   |
 | `app/config.js`                              | The deployer's Supabase URL and publishable key. Hand-written, never generated or overwritten.                               |
@@ -27,8 +29,6 @@ DRPG is a turn-based dice RPG for 2 to 10 players, shipped as an installable web
 | `supabase/*.sql`                             | Database schema and upgrades.                                                                                                |
 | `verify/`                                    | Node tests for the verification logic, with recorded real matches in `verify/fixtures/`.                                     |
 | `build.py`                                   | Build: syncs SQL, runs `tsc`, stamps versions, generates `engine.mjs`.                                                       |
-
-The root `styles.css` and `Redaction35-Regular.woff2` are old copies; the live ones are in `app/`.
 
 ## Architecture notes that matter when editing
 
@@ -64,10 +64,30 @@ After changing anything in `src/`, `app/` or `supabase/schema.sql`: run `pnpm bu
 
 ## TypeScript
 
-- `tsconfig.json` (game) is deliberately loose (`strict: false`) so the existing code compiles as is; `src/sw` is `strict: true`. Prefer adding real types when you touch code, and tighten flags as files become typed.
+- Three TypeScript projects, all run by `pnpm typecheck`:
+  - `tsconfig.json` compiles the game. It is loose (`strict: false`) so the screen code compiles as is.
+  - `tsconfig.engine.json` checks `src/engine.ts` on its own in **strict** mode against `src/engine-host.d.ts` (no output). Keep the engine strict: no implicit `any`, no unchecked `null`.
+  - `src/sw/tsconfig.json` compiles the service worker, strict.
+- Game state is typed in `src/game-types.d.ts`. When you add a unit or game field, add it there with a comment. Status counters on `Unit` are always present (0 = inactive) and are set in `newGame()`, `raise()` and `respawn()`; keep those three in step.
+- Prefer adding real types when you touch screen code, and tighten the main config as files become typed.
 - `$()` in `ui.ts` is `document.querySelector` typed as `HTMLInputElement` by default; pass a type when it is something else, e.g. `$<HTMLSelectElement>('#cwho')`.
 - Declare new globals that come from outside `src/` in `src/globals.d.ts`.
 - The compiled scripts start with `"use strict"`.
+
+## Main globals
+
+| Name           | File       | What it is                                                             |
+| -------------- | ---------- | ---------------------------------------------------------------------- |
+| `game`         | engine.ts  | The running match (`Game`). Undefined until the first match starts.    |
+| `HEROES`       | engine.ts  | The hero table: stats, passive text, two skills each.                  |
+| `setup`        | ui.ts      | The setup screen's choices (mode, team size, picks, names).            |
+| `profile`      | ui.ts      | The local player profile, saved in `localStorage` (`PROFILE_KEY`).     |
+| `online`       | net.ts     | Online-play state: room, seats, controllers, connection, verification. |
+| `auth`         | net.ts     | The signed-in Supabase user.                                           |
+| `localFns`     | net.ts     | The offline versions of the functions online play wraps.               |
+| `friendsState` | friends.ts | Friends list, invites and username (inside the friends IIFE).          |
+
+Names that cross the network or storage are fixed: the move names `pick`, `clickCard` and `upg`, message fields (`t`, `c`, `k`, `f`, `a`, …), `Unit` fields in replay state, profile fields and `localStorage` keys. Renaming them breaks other clients, saved profiles or the recorded test matches. Everything else can be renamed; `onclick="…"` strings in `app/index.html` and in HTML built by `ui.ts`/`net.ts` refer to globals by name, so search them too.
 
 ## Style and conventions
 

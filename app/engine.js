@@ -1,19 +1,20 @@
 "use strict";
 /* DRPG rules engine. It never touches the page, so it runs unchanged in the browser and in Node (server-side verification).
    The host must define these before calling into it: log, show, render, fxNum, fxHit, stageAct, stageReset, afterRun, onSpawn, notice, ico, SFX, sleep. */
-let _rs = (Date.now() ^ 0x9e3779b9) >>> 0;
+let rngState = (Date.now() ^ 0x9e3779b9) >>> 0;
 const rnd = () => {
-    _rs = (_rs + 0x6d2b79f5) | 0;
-    let t = Math.imul(_rs ^ (_rs >>> 15), 1 | _rs);
+    rngState = (rngState + 0x6d2b79f5) | 0;
+    let t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }, seedRng = (v) => {
-    _rs = v >>> 0;
+    rngState = v >>> 0;
 };
 const d6 = () => 1 + Math.floor(rnd() * 6);
-const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), sum = (a) => a.reduce((x, y) => x + y, 0);
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ESC[c]), sum = (a) => a.reduce((x, y) => x + y, 0);
 // Hero table: [name, mpCost, targetType, description, fn]
-const H = {
+const HEROES = {
     Knight: {
         hp: 17,
         mp: 12,
@@ -26,10 +27,10 @@ const H = {
                 'enemy',
                 "Also hits target's teammates for half damage",
                 async (u, t) => {
-                    const a = await atk(u, t, {});
+                    const a = await attack(u, t, {});
                     for (const x of mates(t))
                         if (x !== t && x.alive)
-                            applyDamage(x, Math.ceil(a.tot * Math.min(1, 0.5 + 0.2 * G.lv)), u);
+                            applyDamage(x, Math.ceil(a.tot * Math.min(1, 0.5 + 0.2 * game.lv)), u);
                 },
             ],
             [
@@ -39,8 +40,8 @@ const H = {
                 'Roll 4+ to stun 1 turn. Always deals 2',
                 async (u, t) => {
                     const r = d6();
-                    await show(u.name + ' bash', [r], r >= 4 - G.lv ? 'Stunned!' : 'No stun');
-                    if (r >= 4 - G.lv)
+                    await show(u.name + ' bash', [r], r >= 4 - game.lv ? 'Stunned!' : 'No stun');
+                    if (r >= 4 - game.lv)
                         stun(t, 1);
                     applyDamage(t, 2, u);
                 },
@@ -58,8 +59,8 @@ const H = {
                 'enemy',
                 'Roll twice; your damage is halved for the next 2 turns',
                 async (u, t) => {
-                    await atk(u, t, { twice: 1 });
-                    u.halfT = Math.max(0, 3 - G.lv);
+                    await attack(u, t, { twice: 1 });
+                    u.halfT = Math.max(0, 3 - game.lv);
                 },
             ],
             [
@@ -68,12 +69,12 @@ const H = {
                 'enemy',
                 'Your roll > their defense roll: +5 dmg. Otherwise you take 5',
                 async (u, t) => {
-                    const a = calc(u, { tgt: t }), def = t.stun > 0 || t.nirv > 0 || t.doll ? 0 : d6();
+                    const a = rollAttack(u, { tgt: t }), def = t.stun > 0 || t.nirv > 0 || t.doll ? 0 : d6();
                     await show(u.name + ' vs ' + t.name, def ? [a.rolls[0], def] : [a.rolls[0]], def ? 'Attack vs Defense' : 'Target cannot defend');
                     if (a.rolls[0] > def)
                         applyDamage(t, a.tot + 5, u);
                     else
-                        applyDamage(u, Math.max(1, 5 - 2 * G.lv), t);
+                        applyDamage(u, Math.max(1, 5 - 2 * game.lv), t);
                 },
             ],
         ],
@@ -89,7 +90,7 @@ const H = {
                 'none',
                 'Skip turn; next attack rolls 3 times',
                 async (u) => {
-                    u.triple = 3 + G.lv;
+                    u.triple = 3 + game.lv;
                     log(u.name + ' focuses...');
                 },
             ],
@@ -100,7 +101,7 @@ const H = {
                 'Skip 2 turns, heal 4 each, invulnerable meanwhile',
                 async (u) => {
                     u.nirv = 2;
-                    u.nl = G.lv;
+                    u.nl = game.lv;
                     log(u.name + ' enters Nirvana');
                 },
             ],
@@ -118,7 +119,7 @@ const H = {
                 'Heal target by your d6 roll',
                 async (u, t) => {
                     const r = d6();
-                    const b = 2 * G.lv;
+                    const b = 2 * game.lv;
                     await show(u.name + ' heal', [r], b ? '+' + b : '');
                     heal(t, r + b, u);
                     if (t.poison) {
@@ -134,8 +135,8 @@ const H = {
                 'Roll 5-6: revive dead teammate at half HP/MP',
                 async (u, t) => {
                     const r = d6();
-                    await show(u.name + ' resurrection', [r], r >= 5 - G.lv ? 'Success!' : 'Failed');
-                    if (r >= 5 - G.lv) {
+                    await show(u.name + ' resurrection', [r], r >= 5 - game.lv ? 'Success!' : 'Failed');
+                    if (r >= 5 - game.lv) {
                         t.alive = true;
                         t.hp = Math.ceil(t.maxhp / 2);
                         t.mp = Math.ceil(t.maxmp / 2);
@@ -151,14 +152,14 @@ const H = {
         mp: 20,
         p: 'Ancient Tome: +5 MP when you kill an enemy.',
         s: [
-            ['Fireball', 5, 'enemy', 'Doubles your damage roll', (u, t) => atk(u, t, { fire: 1 })],
+            ['Fireball', 5, 'enemy', 'Doubles your damage roll', (u, t) => attack(u, t, { fire: 1 })],
             [
                 'Protection Spell',
                 9,
                 'ally',
                 'Teammate takes half damage next time they are hit',
                 async (u, t) => {
-                    t.prot = 1 + G.lv;
+                    t.prot = 1 + game.lv;
                     log(t.name + ' is protected');
                 },
             ],
@@ -174,7 +175,7 @@ const H = {
                 5,
                 'enemy',
                 'First roll not a 6: +3 damage',
-                (u, t) => atk(u, t, { shaking: 1 }),
+                (u, t) => attack(u, t, { shaking: 1 }),
             ],
             [
                 'Horrors beyond Grave',
@@ -183,8 +184,8 @@ const H = {
                 'Roll 6: stun target 2 turns',
                 async (u, t) => {
                     const r = d6();
-                    await show(u.name + ' horrors', [r], r >= 6 - G.lv ? 'Stunned!' : 'Failed');
-                    if (r >= 6 - G.lv)
+                    await show(u.name + ' horrors', [r], r >= 6 - game.lv ? 'Stunned!' : 'Failed');
+                    if (r >= 6 - game.lv)
                         stun(t, 2);
                 },
             ],
@@ -201,8 +202,8 @@ const H = {
                 'ally',
                 'Restore teammate MP by your d6 roll',
                 async (u, t) => {
-                    const r0 = d6(), r = r0 + 2 * G.lv;
-                    await show(u.name + ' dust', [r0], G.lv ? '+' + 2 * G.lv + ' bonus' : '');
+                    const r0 = d6(), r = r0 + 2 * game.lv;
+                    await show(u.name + ' dust', [r0], game.lv ? '+' + 2 * game.lv + ' bonus' : '');
                     t.mp = Math.min(t.maxmp, t.mp + r);
                     log(`${t.name} +${r} MP`);
                 },
@@ -214,8 +215,8 @@ const H = {
                 'Roll 5-6: target MP halved',
                 async (u, t) => {
                     const r = d6();
-                    await show(u.name + ' curse', [r], r >= 5 - G.lv ? 'Cursed!' : 'Failed');
-                    if (r >= 5 - G.lv) {
+                    await show(u.name + ' curse', [r], r >= 5 - game.lv ? 'Cursed!' : 'Failed');
+                    if (r >= 5 - game.lv) {
                         if (immune(t))
                             return log(` ${t.name} is immune to status ailments!`);
                         t.mp = Math.floor(t.mp / 2);
@@ -235,14 +236,14 @@ const H = {
                 5,
                 'enemy',
                 '+3 damage vs a stunned enemy',
-                (u, t) => atk(u, t, { backstab: 1 }),
+                (u, t) => attack(u, t, { backstab: 1 }),
             ],
             [
                 'Sharpened Dagger',
                 10,
                 'enemy',
                 '5 also counts as 6 (bonus rolls)',
-                (u, t) => atk(u, t, { sharp: 1 }),
+                (u, t) => attack(u, t, { sharp: 1 }),
             ],
         ],
     },
@@ -257,8 +258,8 @@ const H = {
                 'ally',
                 'Teammate +3 damage for 1 turn',
                 async (u, t) => {
-                    boost(t, 3 + G.lv, 1 + +(t === u));
-                    log(t.name + ' +' + (3 + G.lv) + ' damage');
+                    boost(t, 3 + game.lv, 1 + +(t === u));
+                    log(t.name + ' +' + (3 + game.lv) + ' damage');
                 },
             ],
             [
@@ -268,7 +269,7 @@ const H = {
                 'Teammate takes 3 less damage for 1 turn',
                 async (u, t) => {
                     t.meloT = 1;
-                    t.meloV = 3 + G.lv;
+                    t.meloV = 3 + game.lv;
                     log(t.name + ' takes -3 damage');
                 },
             ],
@@ -284,7 +285,7 @@ const H = {
                 6,
                 'enemy',
                 'Keep rolling while each roll >= previous',
-                (u, t) => atk(u, t, { flurry: 1 }),
+                (u, t) => attack(u, t, { flurry: 1 }),
             ],
             [
                 'Bone Breaker',
@@ -292,7 +293,7 @@ const H = {
                 'enemy',
                 'Attack; if first roll is even, target stunned 1 turn',
                 async (u, t) => {
-                    const a = await atk(u, t, {});
+                    const a = await attack(u, t, {});
                     if (a.rolls[0] % 2 == 0 && t.alive)
                         stun(t, 1);
                 },
@@ -310,9 +311,9 @@ const H = {
                 'none',
                 'One roll hits ALL enemies (no bonus roll on 6)',
                 async (u) => {
-                    const a = calc(u, { nobonus: 1 });
+                    const a = rollAttack(u, { nobonus: 1 });
                     await show(u.name + ' flurry', a.rolls, a.note);
-                    for (const x of live(foes(u))) {
+                    for (const x of living(foes(u))) {
                         if (!u.alive)
                             break;
                         await defend(u, x, a.tot);
@@ -325,8 +326,8 @@ const H = {
                 'enemy',
                 'Attack; first roll 4+ poisons: 2 dmg/turn for 3 turns (Healing Hands cleanses)',
                 async (u, t) => {
-                    const a = await atk(u, t, {});
-                    if (a.rolls[0] > 3 - G.lv && t.alive) {
+                    const a = await attack(u, t, {});
+                    if (a.rolls[0] > 3 - game.lv && t.alive) {
                         if (immune(t))
                             return log(` ${t.name} is immune to poison!`);
                         t.poison = 3;
@@ -349,8 +350,8 @@ const H = {
                 'Stun target 2 turns, but a random teammate is stunned 1 turn (lvl 2+: no backlash)',
                 async (u, t) => {
                     stun(t, 2);
-                    const tm = live(mates(u)).filter((x) => x !== u);
-                    if (G.lv < 2 && tm.length) {
+                    const tm = living(mates(u)).filter((x) => x !== u);
+                    if (game.lv < 2 && tm.length) {
                         const m = tm[Math.floor(rnd() * tm.length)];
                         log(` Backlash hits ${m.name}`);
                         stun(m, 1);
@@ -364,8 +365,8 @@ const H = {
                 'Roll 5+: target becomes a doll (10 HP, 0 MP, cannot act) for 1 turn',
                 async (u, t) => {
                     const r = d6();
-                    await show(u.name + ' transform', [r], r >= 5 - G.lv ? 'Transformed!' : 'Failed');
-                    if (r >= 5 - G.lv) {
+                    await show(u.name + ' transform', [r], r >= 5 - game.lv ? 'Transformed!' : 'Failed');
+                    if (r >= 5 - game.lv) {
                         if (t.nirv > 0)
                             return log(t.name + ' is invulnerable!');
                         if (t.doll)
@@ -404,7 +405,7 @@ const H = {
                             tot += x;
                         p = x;
                     } while (ok);
-                    const b = 2 * G.lv;
+                    const b = 2 * game.lv;
                     await show(u.name + ' healing rain', rs, `= ${tot}${b ? ' +' + b : ''}`);
                     heal(t, tot + b, u);
                 },
@@ -415,7 +416,7 @@ const H = {
                 'ally',
                 'Teammate is immune to status ailments for 2 turns (+1 per level)',
                 async (u, t) => {
-                    t.clean = 2 + G.lv;
+                    t.clean = 2 + game.lv;
                     log(` ${t.name} is protected from status ailments`);
                 },
             ],
@@ -432,9 +433,9 @@ const H = {
                 'enemy2',
                 'Hit TWO targets with one roll, at -3 damage (tap two enemies)',
                 async (u, t, t2) => {
-                    const a = calc(u, { pen: 3 });
+                    const a = rollAttack(u, { pen: 3 });
                     await show(u.name + ' dance', a.rolls, a.note);
-                    for (const x of [t, t2].filter(Boolean)) {
+                    for (const x of [t, t2].filter((y) => !!y)) {
                         if (!u.alive)
                             break;
                         if (x.alive)
@@ -448,8 +449,8 @@ const H = {
                 'enemy',
                 '+4 damage, but your damage is capped at 2 for your next 2 turns (lvl 2+: no cap)',
                 async (u, t) => {
-                    await atk(u, t, { bonus: 4, bn: 'Spear Throw' });
-                    u.capT = Math.max(0, 3 - G.lv);
+                    await attack(u, t, { bonus: 4, bn: 'Spear Throw' });
+                    u.capT = Math.max(0, 3 - game.lv);
                 },
             ],
         ],
@@ -465,10 +466,10 @@ const H = {
                 'enemy',
                 'Roll 6: poison ALL enemies. Roll 3-5: poison only the target. Else fails',
                 async (u, t) => {
-                    const r = d6(), all = r >= 6 - G.lv, one = r > 2 - G.lv;
+                    const r = d6(), all = r >= 6 - game.lv, one = r > 2 - game.lv;
                     await show(u.name + ' fog', [r], all ? 'Toxic cloud on everyone!' : one ? 'Target poisoned' : 'Failed');
                     if (all)
-                        for (const x of live(foes(u)))
+                        for (const x of living(foes(u)))
                             poison(x, u, 2);
                     else if (one)
                         poison(t, u, 2);
@@ -481,12 +482,12 @@ const H = {
                 'Roll 4+: all teammates get +2 damage for 1 turn',
                 async (u) => {
                     const r = d6();
-                    await show(u.name + ' fumes', [r], r > 3 - G.lv ? 'Boosted!' : 'Failed');
-                    if (r > 3 - G.lv)
-                        for (const x of live(mates(u))) {
-                            boost(x, 2 + G.lv, 1 + +(x === u));
+                    await show(u.name + ' fumes', [r], r > 3 - game.lv ? 'Boosted!' : 'Failed');
+                    if (r > 3 - game.lv)
+                        for (const x of living(mates(u))) {
+                            boost(x, 2 + game.lv, 1 + +(x === u));
                             if (x !== u)
-                                x.helpers[u.id] = G.tick;
+                                x.helpers[u.id] = game.tick;
                         }
                 },
             ],
@@ -503,9 +504,9 @@ const H = {
                 'none',
                 'Attack a random enemy with +3 damage',
                 async (u) => {
-                    const f0 = live(foes(u)), f = f0.filter((x) => !(x.moon > 0)), p = f.length ? f : f0, t = p[Math.floor(rnd() * p.length)];
+                    const f0 = living(foes(u)), f = f0.filter((x) => !(x.moon > 0)), p = f.length ? f : f0, t = p[Math.floor(rnd() * p.length)];
                     log(` ${u.name} swings blindly at ${t.name}`);
-                    await atk(u, t, { bonus: 3, bn: 'Blind Attack' });
+                    await attack(u, t, { bonus: 3, bn: 'Blind Attack' });
                 },
             ],
             [
@@ -515,19 +516,19 @@ const H = {
                 'Roll 6: full HP. Roll 1: you die. Otherwise you take 9 damage',
                 async (u) => {
                     const r = d6();
-                    await show(u.name + ' gamble', [r], r >= 6 - G.lv ? 'JACKPOT!' : r == 1 && G.lv < 3 ? 'Snake eyes...' : 'Ouch');
-                    if (r >= 6 - G.lv)
+                    await show(u.name + ' gamble', [r], r >= 6 - game.lv ? 'JACKPOT!' : r == 1 && game.lv < 3 ? 'Snake eyes...' : 'Ouch');
+                    if (r >= 6 - game.lv)
                         heal(u, u.maxhp, u);
-                    else if (r == 1 && G.lv < 3) {
+                    else if (r == 1 && game.lv < 3) {
                         log(` ${u.name} loses the gamble`);
                         die(u, null);
                     }
                     else {
-                        const d = Math.max(1, 9 - 2 * G.lv), real = Math.min(d, u.hp);
+                        const d = Math.max(1, 9 - 2 * game.lv), real = Math.min(d, u.hp);
                         u.hp -= d;
                         u.taken += real;
                         log(` ${u.name} takes <b>${d}</b> damage`);
-                        if (u.hp <= 0 && !luck(u))
+                        if (u.hp <= 0 && !surviveFatal(u))
                             die(u, null);
                     }
                 },
@@ -544,14 +545,14 @@ const H = {
                 5,
                 'enemy',
                 '+5 damage if the target is below half HP',
-                (u, t) => atk(u, t, t.hp < t.maxhp / 2 ? { bonus: 5, bn: 'Sweet Fists' } : {}),
+                (u, t) => attack(u, t, t.hp < t.maxhp / 2 ? { bonus: 5, bn: 'Sweet Fists' } : {}),
             ],
             [
                 'Below the belt strike',
                 9,
                 'enemy',
                 'Every roll below 4 gives you another roll automatically',
-                (u, t) => atk(u, t, { low: 1 }),
+                (u, t) => attack(u, t, { low: 1 }),
             ],
         ],
     },
@@ -567,8 +568,8 @@ const H = {
                 'Roll 5-6: you act twice next turn',
                 async (u) => {
                     const r = d6();
-                    await show(u.name + ' sleight', [r], r >= 5 - G.lv ? 'Acts twice next turn!' : 'Fumbled');
-                    if (r >= 5 - G.lv)
+                    await show(u.name + ' sleight', [r], r >= 5 - game.lv ? 'Acts twice next turn!' : 'Fumbled');
+                    if (r >= 5 - game.lv)
                         u.nextDouble = true;
                 },
             ],
@@ -579,7 +580,7 @@ const H = {
                 'Go invisible for 2 turns: you cannot act, and nothing can touch you',
                 async (u) => {
                     u.moon = 2;
-                    u.ml = G.lv;
+                    u.ml = game.lv;
                     log(`${u.name} vanishes into the dark moon`);
                 },
             ],
@@ -597,8 +598,8 @@ const H = {
                 'none',
                 'Boost yourself +3 damage for 2 turns',
                 async (u) => {
-                    boost(u, 3 + G.lv, 3);
-                    log(`${u.name} is inspired: +${3 + G.lv} damage`);
+                    boost(u, 3 + game.lv, 3);
+                    log(`${u.name} is inspired: +${3 + game.lv} damage`);
                 },
             ],
             [
@@ -607,7 +608,7 @@ const H = {
                 'none',
                 'Repair your armor by your d6 roll',
                 async (u) => {
-                    const r = d6(), b = 2 * G.lv, m = H[u.hero].sh;
+                    const r = d6(), b = 2 * game.lv, m = HEROES[u.hero].sh;
                     await show(u.name + ' repair', [r], b ? '+' + b : '');
                     u.shield = Math.min(m, u.shield + r + b);
                     log(`${u.name} repairs armor (${u.shield}/${m})`);
@@ -625,7 +626,7 @@ const H = {
                 5,
                 'enemy',
                 'Roll 1-2: +1, roll 3-4: +2, roll 5-6: +3 damage',
-                (u, t) => atk(u, t, { wp: 1 }),
+                (u, t) => attack(u, t, { wp: 1 }),
             ],
             [
                 'Arrow Barrage',
@@ -633,9 +634,9 @@ const H = {
                 'none',
                 'Hit EVERY enemy with one attack that has two guaranteed rolls',
                 async (u) => {
-                    const a = calc(u, { twice: 1 });
+                    const a = rollAttack(u, { twice: 1 });
                     await show(u.name + ' barrage', a.rolls, a.note);
-                    for (const x of live(foes(u))) {
+                    for (const x of living(foes(u))) {
                         if (!u.alive)
                             break;
                         await defend(u, x, a.tot);
@@ -655,7 +656,7 @@ const H = {
                 'armored',
                 'Repair a teammate armor or shield by your d6 roll, but you are stunned next turn',
                 async (u, t) => {
-                    const r = d6(), b = 2 * G.lv, m = H[t.hero].sh;
+                    const r = d6(), b = 2 * game.lv, m = HEROES[t.hero].sh;
                     await show(u.name + ' hammer', [r], b ? '+' + b : '');
                     t.shield = Math.min(m, t.shield + r + b);
                     log(`${t.name} armor repaired (${t.shield}/${m})`);
@@ -663,7 +664,7 @@ const H = {
                     log(`${u.name} is worn out`);
                 },
             ],
-            ['Warhammer', 9, 'enemy', 'Triples your damage roll', (u, t) => atk(u, t, { x3: 1 })],
+            ['Warhammer', 9, 'enemy', 'Triples your damage roll', (u, t) => attack(u, t, { x3: 1 })],
         ],
     },
     Cleric: {
@@ -677,10 +678,10 @@ const H = {
                 'none',
                 'Heal your whole party 3 now, then 2, then 1 on their next turns',
                 async (u) => {
-                    const f = 3 + G.lv;
-                    for (const x of live(mates(u))) {
+                    const f = 3 + game.lv;
+                    for (const x of living(mates(u))) {
                         heal(x, f, u);
-                        x.beacon = [2 + G.lv, 1 + G.lv];
+                        x.beacon = [2 + game.lv, 1 + game.lv];
                         x.bsrc = u.id;
                     }
                     log(`${u.name} lights the beacon`);
@@ -692,7 +693,7 @@ const H = {
                 'ally',
                 'Heal a teammate for double your d6 roll',
                 async (u, t) => {
-                    const r = d6(), b = 2 * G.lv;
+                    const r = d6(), b = 2 * game.lv;
                     await show(u.name + ' miracle', [r], 'x2' + (b ? ' +' + b : ''));
                     heal(t, r * 2 + b, u);
                 },
@@ -710,11 +711,11 @@ const H = {
                 'enemy',
                 'Double damage roll. If it exceeds 10, roll 4+ to freeze the target for 2 turns',
                 async (u, t) => {
-                    const a = await atk(u, t, { fire: 1 });
+                    const a = await attack(u, t, { fire: 1 });
                     if (a.tot > 10 && t.alive) {
                         const r = d6();
-                        await show(u.name + ' freeze', [r], r >= 4 - G.lv ? 'Frozen!' : 'Resisted');
-                        if (r >= 4 - G.lv) {
+                        await show(u.name + ' freeze', [r], r >= 4 - game.lv ? 'Frozen!' : 'Resisted');
+                        if (r >= 4 - game.lv) {
                             stun(t, 2);
                             if (t.stun > 0) {
                                 t.frozen = 2;
@@ -730,12 +731,12 @@ const H = {
                 'enemy',
                 'Damage dealt also hits the target teammates for 2 less. A roll of 6 stuns the target 1 turn',
                 async (u, t) => {
-                    const before = t.taken, a = await atk(u, t, {}), got = t.taken - before;
+                    const before = t.taken, a = await attack(u, t, {}), got = t.taken - before;
                     if (got > 2)
                         for (const x of mates(t))
                             if (x !== t && x.alive)
                                 applyDamage(x, got - 2, u);
-                    if (a.rolls[0] >= 6 - G.lv && t.alive) {
+                    if (a.rolls[0] >= 6 - game.lv && t.alive) {
                         stun(t, 1);
                         log(`${t.name} is shocked`);
                     }
@@ -758,7 +759,7 @@ const H = {
                     await show(u.name + ' steal', [r], `steals ${st} XP`);
                     t.xp -= st;
                     addXp(u, st);
-                    await defend(u, t, 5 + 2 * G.lv);
+                    await defend(u, t, 5 + 2 * game.lv);
                 },
             ],
             [
@@ -768,8 +769,8 @@ const H = {
                 'Roll 5+: target deals 2 less damage and takes 2 more for 2 of its turns',
                 async (u, t) => {
                     const r = d6();
-                    await show(u.name + ' intimidate', [r], r >= 5 - G.lv ? 'Intimidated!' : 'Unfazed');
-                    if (r >= 5 - G.lv) {
+                    await show(u.name + ' intimidate', [r], r >= 5 - game.lv ? 'Intimidated!' : 'Unfazed');
+                    if (r >= 5 - game.lv) {
                         if (immune(t))
                             return log(`${t.name} is immune to status effects!`);
                         t.intim = 3;
@@ -784,7 +785,7 @@ const H = {
         mp: 10,
         p: 'Obsidian Scales: takes 2 less damage, but you only act every other turn.',
         s: [
-            ['Breath of Fire', 5, 'enemy', 'Triples your damage roll', (u, t) => atk(u, t, { x3: 1 })],
+            ['Breath of Fire', 5, 'enemy', 'Triples your damage roll', (u, t) => attack(u, t, { x3: 1 })],
             [
                 'Primordial Roar',
                 10,
@@ -793,11 +794,11 @@ const H = {
                 async (u, t) => {
                     stun(t, 2);
                     log(`${u.name} roars`);
-                    const r = d6(), w = 4 - G.lv;
+                    const r = d6(), w = 4 - game.lv;
                     await show(u.name + ' roar', [r], r >= w ? 'Shockwave!' : 'Just a roar');
                     if (r >= w)
-                        for (const x of live(foes(u)))
-                            applyDamage(x, 7 + 2 * G.lv, u);
+                        for (const x of living(foes(u)))
+                            applyDamage(x, 7 + 2 * game.lv, u);
                 },
             ],
         ],
@@ -813,10 +814,10 @@ const H = {
                 'enemy',
                 'Randomly disable one of the target skills for 2 of its turns',
                 async (u, t) => {
-                    if (immune(t) || !H[t.hero].s.length)
+                    if (immune(t) || !HEROES[t.hero].s.length)
                         return log(`${t.name} cannot be silenced`);
-                    t.sil = { i: Math.floor(rnd() * 2), n: 3 + G.lv };
-                    log(`${t.name} loses ${H[t.hero].s[t.sil.i][0]}`);
+                    t.sil = { i: Math.floor(rnd() * 2), n: 3 + game.lv };
+                    log(`${t.name} loses ${HEROES[t.hero].s[t.sil.i][0]}`);
                 },
             ],
             [
@@ -825,17 +826,17 @@ const H = {
                 'enemy',
                 'Confuse the target into attacking a teammate. A kill counts for you; otherwise you get the assist',
                 async (u, t) => {
-                    const vs = live(mates(t)).filter((x) => x !== t && !(x.moon > 0));
+                    const vs = living(mates(t)).filter((x) => x !== t && !(x.moon > 0));
                     if (immune(t) || !vs.length)
                         return log(`${t.name} is not fooled`);
                     const v = vs[Math.floor(rnd() * vs.length)];
                     log(`${t.name} is confused and attacks ${v.name}!`);
-                    G.credit = u;
+                    game.credit = u;
                     try {
-                        await atk(t, v, {});
+                        await attack(t, v, {});
                     }
                     finally {
-                        G.credit = null;
+                        game.credit = null;
                     }
                     if (v.alive)
                         v.hitBy.add(u.id);
@@ -863,7 +864,7 @@ const H = {
                 'enemy',
                 'Drain half your d6 roll from the target and heal it yourself',
                 async (u, t) => {
-                    const r = d6(), d = Math.ceil(r / 2) + 2 * G.lv;
+                    const r = d6(), d = Math.ceil(r / 2) + 2 * game.lv;
                     await show(u.name + ' drain', [r], 'drains ' + d);
                     const tb = t.taken;
                     applyDamage(t, d, u);
@@ -885,9 +886,9 @@ const H = {
                 'enemy',
                 '+3 damage. If it kills, you get +3 damage for 3 turns',
                 async (u, t) => {
-                    const a = await atk(u, t, { bonus: 3, bn: 'Killing Blow' });
+                    const a = await attack(u, t, { bonus: 3, bn: 'Killing Blow' });
                     if (a.killed && u.alive)
-                        boost(u, 3 + G.lv, 4);
+                        boost(u, 3 + game.lv, 4);
                 },
             ],
             [
@@ -896,7 +897,7 @@ const H = {
                 'ally',
                 'Heal yourself or a teammate for 4 HP',
                 async (u, t) => {
-                    heal(t, 4 + 2 * G.lv, u);
+                    heal(t, 4 + 2 * game.lv, u);
                 },
             ],
         ],
@@ -913,8 +914,8 @@ const H = {
                 'Roll 4+: enemies can only target you for 2 rounds, and you take 2 less damage',
                 async (u) => {
                     const r = d6();
-                    await show(u.name + ' bait', [r], r >= 4 - G.lv ? 'Taunted!' : 'Ignored');
-                    if (r >= 4 - G.lv) {
+                    await show(u.name + ' bait', [r], r >= 4 - game.lv ? 'Taunted!' : 'Ignored');
+                    if (r >= 4 - game.lv) {
                         u.bait = 2;
                         log(`${u.name} draws every eye`);
                     }
@@ -927,9 +928,9 @@ const H = {
                 'Roll 4+: stun two targets for 1 turn (tap two enemies)',
                 async (u, t, t2) => {
                     const r = d6();
-                    await show(u.name + ' laughter', [r], r >= 4 - G.lv ? 'Stunned!' : 'Nobody laughs');
-                    if (r >= 4 - G.lv)
-                        for (const x of [t, t2].filter(Boolean))
+                    await show(u.name + ' laughter', [r], r >= 4 - game.lv ? 'Stunned!' : 'Nobody laughs');
+                    if (r >= 4 - game.lv)
+                        for (const x of [t, t2].filter((y) => !!y))
                             stun(x, 1);
                 },
             ],
@@ -943,8 +944,8 @@ const H = {
         s: [],
     },
 };
-let G;
-const luck = (t) => {
+let game;
+const surviveFatal = (t) => {
     if (t.hero == 'Necromancer' && !t.dsUsed) {
         t.dsUsed = true;
         t.hp = Math.ceil(t.maxhp / 2);
@@ -967,11 +968,11 @@ function poison(t, src, n) {
     log(` ${t.name} is poisoned!`);
 }
 const immune = (t) => t.hero == 'Angel' || t.clean > 0 || t.moon > 0;
-const mates = (u) => G.units.filter((x) => x.team == u.team), foes = (u) => G.units.filter((x) => x.team != u.team), live = (u) => u.filter((x) => x.alive);
+const mates = (u) => game.units.filter((x) => x.team == u.team), foes = (u) => game.units.filter((x) => x.team != u.team), living = (us) => us.filter((x) => x.alive);
 function addXp(u, n) {
     u.xp += n;
     while (u.xp >= u.next) {
-        u.next += G.step;
+        u.next += game.step;
         if (u.sl[0] + u.sl[1] + u.pts < 6) {
             u.pts++;
             log(` ${u.name} earned an upgrade point!`);
@@ -1002,13 +1003,13 @@ function stun(t, n) {
         return log(t.name + ' cannot be stunned!');
     if (immune(t))
         return log(` ${t.name} is immune to status ailments!`);
-    if (G.cur && G.cur !== t)
-        t.hitBy.add(G.cur.id);
+    if (game.cur && game.cur !== t)
+        t.hitBy.add(game.cur.id);
     t.stun = Math.max(t.stun, n);
     SFX.play('stun');
     log(t.name + ' is stunned for ' + n);
 }
-function calc(u, m) {
+function rollAttack(u, m) {
     let n = m.twice ? 2 : 1;
     if (u.triple) {
         n = u.triple;
@@ -1045,6 +1046,7 @@ function calc(u, m) {
         base *= 3;
     if (u.hero == 'Hunter' && u.fire > 0)
         base *= 1 + u.fire;
+    /* flat modifiers: [label, amount] */
     const f = [];
     if (u.hero == 'Berserker' && u.rage)
         f.push(['Rage', u.rage]);
@@ -1075,8 +1077,8 @@ function calc(u, m) {
         f.push(['Spear Dance', -m.pen]);
     if (m.bonus)
         f.push([m.bn || 'Bonus', m.bonus]);
-    if (G.lv)
-        f.push(['Skill Lv' + G.lv, 2 * G.lv]);
+    if (game.lv)
+        f.push(['Skill Lv' + game.lv, 2 * game.lv]);
     if (m.shaking && rolls[0] != 6)
         f.push(['Shaking Bones', 3]);
     if (m.backstab && m.tgt && m.tgt.stun > 0)
@@ -1098,9 +1100,9 @@ function calc(u, m) {
     }
     return { rolls, base, tot, note: `${note} = <b>${tot}</b>` };
 }
-async function atk(u, t, m) {
+async function attack(u, t, m) {
     m.tgt = t;
-    const a = calc(u, m);
+    const a = rollAttack(u, m);
     await show(u.name + ' attack', a.rolls, a.note);
     if (u.hero == 'Pirate' && a.base > 6) {
         u.sd = (u.sd || 0) + 2;
@@ -1184,7 +1186,7 @@ function applyDamage(t, d, src) {
         d += 2;
     if (t.hero == 'Blacksmith' && t.hp < t.maxhp / 2)
         d -= 3;
-    if (t.hero == 'Sorcerer' && G.magic)
+    if (t.hero == 'Sorcerer' && game.magic)
         d -= 2;
     d = Math.max(0, d);
     if (t.shield > 0 && d > 0) {
@@ -1208,14 +1210,14 @@ function applyDamage(t, d, src) {
     log(` ${t.name} takes <b>${d}</b> damage`);
     fxHit(t, d);
     render();
-    if (t.hp <= 0 && !luck(t))
+    if (t.hp <= 0 && !surviveFatal(t))
         die(t, src);
 }
 function die(t, src) {
-    if (G.credit && t.team != G.credit.team)
-        src = G.credit;
+    if (game.credit && t.team != game.credit.team)
+        src = game.credit;
     if (src && src.minion)
-        src = G.units[src.owner];
+        src = game.units[src.owner];
     if (t.minion) {
         despawn(t);
         return;
@@ -1232,10 +1234,10 @@ function die(t, src) {
     const as = new Set(t.hitBy);
     if (src)
         for (const id in src.helpers)
-            if (G.tick - src.helpers[id] <= 2 * G.order.length)
+            if (game.tick - src.helpers[id] <= 2 * game.order.length)
                 as.add(+id);
     for (const id of as) {
-        const x = G.units[id];
+        const x = game.units[id];
         if (x !== src && x !== t && x.team != t.team) {
             x.assists++;
             addXp(x, 2);
@@ -1246,25 +1248,25 @@ function die(t, src) {
     t.stun = 0;
     t.boosts = [];
     log(`${ico('death')} <b>${t.name}</b> is eliminated`);
-    if (G.mode == 'dm' && src && src !== t) {
-        G.score[src.team]++;
-        log(` ${G.names[src.team]} scores! (${G.teams.map((q) => G.score[q]).join(' - ')})`);
+    if (game.mode == 'dm' && src && src !== t) {
+        game.score[src.team]++;
+        log(` ${game.names[src.team]} scores! (${game.teams.map((q) => game.score[q]).join(' - ')})`);
     }
-    if (G.mode == 'crown' && G.crown === t.id) {
+    if (game.mode == 'crown' && game.crown === t.id) {
         const nw = src && src.alive && src.team != t.team
             ? src
-            : G.units.filter((x) => x.alive && !x.minion && x.team != t.team)[0];
-        G.crown = nw ? nw.id : null;
+            : game.units.filter((x) => x.alive && !x.minion && x.team != t.team)[0];
+        game.crown = nw ? nw.id : null;
         if (nw)
             log(`${nw.name} takes the crown!`);
     }
-    if (RS()) {
+    if (hasRespawns()) {
         t.skD++;
         t.rev = t.skD;
     }
     else if (t.hero == 'Skeleton') {
         t.skD++;
-        if (live(mates(t)).length)
+        if (living(mates(t)).length)
             t.rev = t.skD;
         else
             t.perm = true;
@@ -1274,12 +1276,12 @@ function die(t, src) {
         addXp(src, 5);
         if (src.hero == 'Mage')
             src.mp = Math.min(src.maxmp, src.mp + 5);
-        if (live(mates(src)).some((x) => x.hero == 'Bard'))
+        if (living(mates(src)).some((x) => x.hero == 'Bard'))
             boost(src, 2, 2);
     }
 }
 function respawn(u) {
-    const h = H[u.hero];
+    const h = HEROES[u.hero];
     Object.assign(u, {
         frozen: 0,
         bait: 0,
@@ -1311,14 +1313,14 @@ function respawn(u) {
     });
 }
 const winner = () => {
-    const T = G.teams, al = T.filter((t) => live(G.units.filter((u) => u.team == t && !u.minion)).length);
-    if (RS()) {
-        const b = [...T].sort((x, y) => G.score[y] - G.score[x])[0];
-        return G.score[b] >= G.goal ? b : null;
+    const T = game.teams, al = T.filter((t) => living(game.units.filter((u) => u.team == t && !u.minion)).length);
+    if (hasRespawns()) {
+        const b = [...T].sort((x, y) => game.score[y] - game.score[x])[0];
+        return game.score[b] >= game.goal ? b : null;
     }
-    if (G.mode == 'king')
+    if (game.mode == 'king')
         for (const t of T)
-            if (!G.units[G.kings[t]].alive)
+            if (!game.units[game.kings[t]].alive)
                 return T.find((x) => x != t);
     return al.length <= 1 ? al[0] || T[0] : null;
 };
@@ -1331,20 +1333,20 @@ function endTurn(u) {
 }
 async function advance() {
     while (!winner()) {
-        G.idx = (G.idx + 1) % G.order.length;
-        G.tick++;
-        const u = G.order[G.idx];
+        game.idx = (game.idx + 1) % game.order.length;
+        game.tick++;
+        const u = game.order[game.idx];
         if (u.minion) {
-            if (u.gone || u.ttl <= 0 || !G.units[u.owner].alive) {
+            if (u.gone || u.ttl <= 0 || !game.units[u.owner].alive) {
                 despawn(u);
                 continue;
             }
             u.ttl--;
         }
         if (!u.alive) {
-            if (!RS() && (u.hero != 'Skeleton' || u.perm))
+            if (!hasRespawns() && (u.hero != 'Skeleton' || u.perm))
                 continue;
-            if (!RS() && !live(mates(u)).length) {
+            if (!hasRespawns() && !living(mates(u)).length) {
                 u.perm = true;
                 continue;
             }
@@ -1356,12 +1358,12 @@ async function advance() {
             respawn(u);
             log(` ${u.name} respawns!`);
         }
-        if (G.mode == 'crown') {
-            if (G.crown == null)
-                G.crown = u.id;
-            if (G.crown === u.id) {
-                G.score[u.team]++;
-                log(`${u.name} holds the crown (${G.teams.map((q) => G.score[q]).join(' - ')})`);
+        if (game.mode == 'crown') {
+            if (game.crown == null)
+                game.crown = u.id;
+            if (game.crown === u.id) {
+                game.score[u.team]++;
+                log(`${u.name} holds the crown (${game.teams.map((q) => game.score[q]).join(' - ')})`);
                 if (winner())
                     return;
             }
@@ -1382,7 +1384,7 @@ async function advance() {
             u.sil.n--;
         if (u.clean > 0)
             u.clean--;
-        const pr = live(mates(u)).find((x) => x.hero == 'Priest' && x !== u);
+        const pr = living(mates(u)).find((x) => x.hero == 'Priest' && x !== u);
         if (pr) {
             u.pt++;
             heal(u, 1, pr);
@@ -1391,7 +1393,7 @@ async function advance() {
         }
         if (u.beacon && u.beacon.length) {
             const h = u.beacon.shift();
-            heal(u, h, G.units[u.bsrc]);
+            heal(u, h, game.units[u.bsrc]);
             log(`Beacon heals ${u.name}`);
         }
         if (u.poison > 0) {
@@ -1399,13 +1401,13 @@ async function advance() {
             if (u.nirv > 0 || u.moon > 0)
                 log(u.name + ' is immune to poison (Nirvana)');
             else {
-                const pb = G.units[u.pby], real = Math.min(2, u.hp);
+                const pb = game.units[u.pby], real = Math.min(2, u.hp);
                 u.hp -= 2;
                 u.taken += real;
                 pb.dealt += real;
                 addXp(pb, real);
                 log(` ${u.name} takes 2 poison damage`);
-                if (u.hp <= 0 && !luck(u)) {
+                if (u.hp <= 0 && !surviveFatal(u)) {
                     die(u, pb);
                     continue;
                 }
@@ -1461,26 +1463,26 @@ async function advance() {
             u.extra = 1;
             log(`${u.name} acts twice this turn!`);
         }
-        G.cur = u;
-        G.sel = null;
+        game.cur = u;
+        game.sel = null;
         SFX.play('turn');
         log(`<hr><b>${u.name}</b>'s turn`);
         return;
     }
 }
-const ACT0 = {
+const BASIC_ATTACK = {
     n: 'Basic Attack',
     c: 0,
     t: 'enemy',
     d: 'Roll d6 (6 = bonus roll)',
-    f: (u, t) => atk(u, t, {}),
+    f: (u, t) => attack(u, t, {}),
 };
 function despawn(m) {
-    const i = G.order.indexOf(m);
+    const i = game.order.indexOf(m);
     if (i >= 0) {
-        G.order.splice(i, 1);
-        if (i <= G.idx)
-            G.idx--;
+        game.order.splice(i, 1);
+        if (i <= game.idx)
+            game.idx--;
     }
     m.gone = true;
     m.alive = false;
@@ -1488,10 +1490,10 @@ function despawn(m) {
     log(`${m.name} crumbles`);
 }
 function raise(o) {
-    if (G.units.filter((m) => m.minion && m.owner == o.id && m.alive).length >= 2)
+    if (game.units.filter((m) => m.minion && m.owner == o.id && m.alive).length >= 2)
         return log('Too many skeletons');
-    const hp = 5 + 2 * G.lv, m = {
-        id: G.units.length,
+    const hp = 5 + 2 * game.lv, m = {
+        id: game.units.length,
         hero: 'Minion',
         team: o.team,
         pname: o.pname,
@@ -1536,17 +1538,23 @@ function raise(o) {
         bait: 0,
         sil: null,
         fire: 0,
+        frozen: 0,
+        capT: 0,
+        lastT: null,
+        nextDouble: false,
+        extra: 0,
+        last: -1,
         minion: true,
         owner: o.id,
-        ttl: 3 + G.lv,
+        ttl: 3 + game.lv,
     };
-    G.units.push(m);
-    G.order.splice(G.order.indexOf(o) + 1, 0, m);
+    game.units.push(m);
+    game.order.splice(game.order.indexOf(o) + 1, 0, m);
     onSpawn(m, o);
     log(`${o.name} raises a skeleton`);
 }
-const MAGIC = new Set(['Fireball', 'Ice Storm', 'Cross Lightning']);
-const SKIP = {
+const MAGIC_SKILLS = new Set(['Fireball', 'Ice Storm', 'Cross Lightning']);
+const SKIP_TURN = {
     n: 'Skip Turn',
     c: 0,
     t: 'none',
@@ -1555,9 +1563,9 @@ const SKIP = {
         log(`${u.name} skips the turn`);
     },
 };
-const acts = (u) => [
-    ACT0,
-    ...H[u.hero].s.map(([n, c, t, d, f], i) => {
+const actionsOf = (u) => [
+    BASIC_ATTACK,
+    ...HEROES[u.hero].s.map(([n, c, t, d, f], i) => {
         const lv = u.sl[i];
         return {
             n: n + (lv ? ' Lv' + lv : ''),
@@ -1566,42 +1574,43 @@ const acts = (u) => [
             d,
             f,
             lv,
-            mg: MAGIC.has(n),
+            mg: MAGIC_SKILLS.has(n),
             dis: (u.sil && u.sil.n > 0 && u.sil.i === i) ||
-                (n == 'Raise' && G.units.filter((m) => m.minion && m.owner == u.id && m.alive).length >= 2),
+                (n == 'Raise' &&
+                    game.units.filter((m) => m.minion && m.owner == u.id && m.alive).length >= 2),
         };
     }),
-    SKIP,
+    SKIP_TURN,
 ];
-const targets = (a, u) => a.t == 'enemy' || a.t == 'enemy2'
-    ? ((f) => (f.some((x) => x.bait > 0) ? f.filter((x) => x.bait > 0) : f))(live(foes(u)).filter((x) => !(x.moon > 0)))
+const targetsOf = (a, u) => a.t == 'enemy' || a.t == 'enemy2'
+    ? ((f) => (f.some((x) => x.bait > 0) ? f.filter((x) => x.bait > 0) : f))(living(foes(u)).filter((x) => !(x.moon > 0)))
     : a.t == 'ally'
-        ? live(mates(u))
+        ? living(mates(u))
         : a.t == 'armored'
-            ? live(mates(u)).filter((x) => H[x.hero].sh)
+            ? living(mates(u)).filter((x) => HEROES[x.hero].sh)
             : a.t == 'dead'
                 ? mates(u).filter((x) => !x.alive)
                 : [];
 async function run(a, t, t2) {
-    G.busy = true;
-    const u = G.cur;
-    G.lv = a.lv || 0;
-    G.magic = !!a.mg;
+    game.busy = true;
+    const u = game.cur;
+    game.lv = a.lv || 0;
+    game.magic = !!a.mg;
     stageReset();
-    G.sid = (G.sid || 0) + 1;
+    game.sid = (game.sid || 0) + 1;
     u.mp -= a.c;
     log(`<b>${u.name}</b> uses ${a.n}${t ? ' on ' + t.name + (t2 ? ' & ' + t2.name : '') : ''}`);
     render();
     stageAct(u, a, t);
     await sleep(380);
-    await a.f(u, t, t2);
-    G.magic = false;
-    if ((a.t == 'ally' || a.t == 'armored') && t !== u)
-        t.helpers[u.id] = G.tick;
+    await a.f(u, t /* 'none' actions get no target and ignore it */, t2);
+    game.magic = false;
+    if ((a.t == 'ally' || a.t == 'armored') && t && t !== u)
+        t.helpers[u.id] = game.tick;
     const again = u.extra > 0 && u.alive && !winner();
     if (again) {
         u.extra--;
-        G.sel = null;
+        game.sel = null;
         log(`${u.name} acts again!`);
     }
     else
@@ -1609,7 +1618,7 @@ async function run(a, t, t2) {
     render();
     if (!again && !winner())
         await advance();
-    G.busy = false;
+    game.busy = false;
     render();
     afterRun();
 }
@@ -1618,41 +1627,41 @@ const mvpScore = (u) => Math.round((u.kills * 5 + u.assists * 2 + u.dealt * 0.5 
 function mvp() {
     const w = winner();
     return w
-        ? G.units
+        ? game.units
             .filter((u) => !u.minion)
             .sort((a, b) => mvpScore(b) - mvpScore(a) || b.kills - a.kills || b.dealt - a.dealt)[0]
         : null;
 }
-const RS = () => G.mode == 'dm' || G.mode == 'crown';
+const hasRespawns = () => game.mode == 'dm' || game.mode == 'crown';
 function upg(i) {
-    const u = G.cur;
-    if (G.busy || !u.pts || u.sl[i] >= 3)
+    const u = game.cur;
+    if (game.busy || !u.pts || u.sl[i] >= 3)
         return;
     u.sl[i]++;
     u.pts--;
     SFX.play('upgrade');
-    log(` ${u.name} upgrades ${H[u.hero].s[i][0]} to level ${u.sl[i]}`);
-    G.sel = null;
+    log(` ${u.name} upgrades ${HEROES[u.hero].s[i][0]} to level ${u.sl[i]}`);
+    game.sel = null;
     render();
 }
 function clickCard(id) {
-    if (G.busy || !G.sel)
+    if (game.busy || !game.sel)
         return;
-    const t = G.units.find((x) => x.id == id);
-    if (!targets(G.sel, G.cur).includes(t))
+    const cur = game.cur, t = game.units.find((x) => x.id == id);
+    if (!t || !targetsOf(game.sel, cur).includes(t))
         return;
-    if (G.sel.t == 'enemy2') {
-        G.pk = G.pk || [];
-        if (G.pk.includes(t))
+    if (game.sel.t == 'enemy2') {
+        game.pk = game.pk || [];
+        if (game.pk.includes(t))
             return;
-        G.pk.push(t);
-        if (G.pk.length < Math.min(2, live(foes(G.cur)).length))
+        game.pk.push(t);
+        if (game.pk.length < Math.min(2, living(foes(cur)).length))
             return render();
-        const [a, b] = G.pk;
-        G.pk = null;
-        return run(G.sel, a, b);
+        const [a, b] = game.pk;
+        game.pk = null;
+        return run(game.sel, a, b);
     }
-    return run(G.sel, t);
+    return run(game.sel, t);
 }
 /* ---- game creation: pure data in, game state out (no page access) ---- */
 function newGame(cfg) {
@@ -1662,7 +1671,7 @@ function newGame(cfg) {
     for (const t in T)
         if (new Set(T[t]).size < T[t].length)
             return { error: `${cfg.names[t] || 'Team ' + t} has duplicate heroes!` };
-    G = {
+    game = {
         units: [],
         order: [],
         idx: -1,
@@ -1686,8 +1695,8 @@ function newGame(cfg) {
     let id = 0;
     for (const t in T)
         T[t].forEach((k, i) => {
-            const h = H[k], pn = esc(((cfg.pn[t] || [])[i] || '').trim());
-            G.units.push({
+            const h = HEROES[k], pn = esc(((cfg.pn[t] || [])[i] || '').trim());
+            game.units.push({
                 id: id++,
                 hero: k,
                 team: t,
@@ -1718,7 +1727,7 @@ function newGame(cfg) {
                 healed: 0,
                 taken: 0,
                 xp: 0,
-                next: G.step,
+                next: game.step,
                 pts: 0,
                 sl: [0, 0],
                 assists: 0,
@@ -1727,26 +1736,39 @@ function newGame(cfg) {
                 poison: 0,
                 pby: 0,
                 doll: false,
+                /* status effects start inactive (respawn() resets the same fields) */
+                frozen: 0,
+                capT: 0,
+                clean: 0,
+                moon: 0,
+                intim: 0,
+                bait: 0,
+                sil: null,
+                fire: 0,
+                lastT: null,
+                nextDouble: false,
+                extra: 0,
+                last: -1,
             });
         });
-    const us = (q) => G.units.filter((u) => u.team == q);
+    const us = (q) => game.units.filter((u) => u.team == q);
     for (let i = 0; i < nn; i++)
         for (const q of TLs)
-            G.order.push(us(q)[i]);
+            game.order.push(us(q)[i]);
     if (cfg.mode == 'king')
         for (const q of TLs) {
             const ks = us(q), k = ks[Math.min((cfg.king || {})[q] || 0, ks.length - 1)];
             k.king = true;
-            G.kings[q] = k.id;
+            game.kings[q] = k.id;
         }
     return {};
 }
 /* the screen's pick(i) calls this, then highlights targets */
 function corePick(i) {
-    G.pk = null;
-    G.sel = acts(G.cur)[i];
-    if (G.sel.t == 'none')
-        return run(G.sel);
+    game.pk = null;
+    game.sel = actionsOf(game.cur)[i];
+    if (game.sel.t == 'none')
+        return run(game.sel);
     render();
     return 'sel';
 }
@@ -1770,28 +1792,29 @@ function ruleStep(m, x, exec) {
     };
     /* taking over a hero: only for yourself, and only by someone who already plays on that hero's team (or the host) */
     if (m.t == 'ctl') {
-        const un = int(m.unit) && G.units[m.unit];
+        const un = int(m.unit) && game.units[m.unit];
         if (un &&
             typeof m.to == 'string' &&
             (m.c === x.hostId ||
-                (m.to === m.c && G.units.some((y) => !y.minion && y.team === un.team && ctl[y.id] === m.c)))) {
+                (m.to === m.c &&
+                    game.units.some((y) => !y.minion && y.team === un.team && ctl[y.id] === m.c)))) {
             ctl[m.unit] = m.to;
             return { st: 'applied' };
         }
         return { st: 'dropped' };
     }
-    if (G.busy)
+    if (game.busy)
         return { st: 'wait' };
     if (winner())
         return { st: 'over' };
-    const u = G.cur;
+    const u = game.cur;
     if (!u)
         return { st: 'wait' };
     if (!int(m.k))
         return { st: 'dropped' };
     /* a timeout skips the turn, but only once the turn limit has really passed on the server clock since the previous move */
     if (m.t == 'to') {
-        if (G.tick !== m.k)
+        if (game.tick !== m.k)
             return { st: 'dropped' };
         const c = ctlU(u), lim = x.limit > 0 ? ((x.afk[c] || 0) >= 2 ? Math.min(x.limit, 8) : x.limit) : 0;
         if (!lim ||
@@ -1801,20 +1824,21 @@ function ruleStep(m, x, exec) {
             return { st: 'dropped' };
         x.afk[c] = (x.afk[c] || 0) + 1;
         stamp();
-        G.sel = null;
-        return { st: 'applied', who: c, p: run1('pick', [acts(u).length - 1]) };
+        game.sel = null;
+        return { st: 'applied', who: c, p: run1('pick', [actionsOf(u).length - 1]) };
     }
     if (m.t != 'act' ||
+        typeof m.f != 'string' ||
         !['pick', 'clickCard', 'upg'].includes(m.f) ||
         !Array.isArray(m.a) ||
         m.a.length != 1 ||
         !int(m.a[0]))
         return { st: 'dropped' };
-    if (m.k !== G.tick || ctlU(u) !== m.c)
+    if (m.k !== game.tick || ctlU(u) !== m.c)
         return { st: 'dropped' };
     /* a move must be one the game itself would offer: a real action index, affordable, not disabled */
     if (m.f == 'pick') {
-        const as = acts(u), a = as[m.a[0]];
+        const as = actionsOf(u), a = as[m.a[0]];
         if (!a || a.dis || u.mp < a.c)
             return { st: 'dropped' };
     }
@@ -1826,10 +1850,10 @@ function ruleStep(m, x, exec) {
 function summarize() {
     const w = winner(), mv = mvp();
     return {
-        winner: w ? w.team || w : null,
+        winner: w || null,
         mvp: mv ? mv.id : null,
-        tick: G.tick,
-        units: G.units
+        tick: game.tick,
+        units: game.units
             .filter((u) => !u.minion)
             .map((u) => ({
             id: u.id,

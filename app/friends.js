@@ -7,7 +7,7 @@
    Requires supabase/upgrade-v4.sql (or a fresh schema.sql). */
 (function () {
     'use strict';
-    const FR = {
+    const friendsState = {
         uid: null,
         handle: null,
         needHandle: false,
@@ -35,58 +35,61 @@
         return m || 'Something went wrong.';
     }
     function frSay(m) {
-        FR.msg = m || '';
+        friendsState.msg = m || '';
         if (!document.getElementById('friends').hidden)
             frRender();
     }
-    async function frRefresh(_render) {
-        if (!AU.user)
+    /* reloads handle, friends and invites; redraws the open panel unless the caller is going to (render = false) */
+    async function frRefresh(render = true) {
+        if (!auth.user)
             return;
         try {
             const d = await sbClient();
-            const r = await d.rpc('drpg_claim_handle', { p_handle: auName() || PROF.name || '' });
+            const r = await d.rpc('drpg_claim_handle', { p_handle: auName() || profile.name || '' });
             if (r.error)
                 throw r.error;
-            FR.handle = r.data || null;
-            FR.needHandle = !r.data;
-            FR.err = '';
-            if (FR.handle) {
+            friendsState.handle = r.data || null;
+            friendsState.needHandle = !r.data;
+            friendsState.err = '';
+            if (friendsState.handle) {
                 const [l, iv] = await Promise.all([d.rpc('drpg_friends_list'), d.rpc('drpg_my_invites')]);
                 if (l.error)
                     throw l.error;
                 if (iv.error)
                     throw iv.error;
-                FR.list = l.data || [];
+                friendsState.list = l.data || [];
                 const fetched = iv.data || [];
-                const extra = FR.invites.filter((x) => !fetched.some((y) => String(y.id) === String(x.id)));
-                FR.invites = fetched.concat(extra).filter((x) => new Date(x.expires_at).getTime() > now());
+                const extra = friendsState.invites.filter((x) => !fetched.some((y) => String(y.id) === String(x.id)));
+                friendsState.invites = fetched
+                    .concat(extra)
+                    .filter((x) => new Date(x.expires_at).getTime() > now());
             }
             else {
-                FR.list = [];
-                FR.invites = [];
+                friendsState.list = [];
+                friendsState.invites = [];
             }
         }
         catch (e) {
-            FR.err = frErr(e);
+            friendsState.err = frErr(e);
         }
-        if (!document.getElementById('friends').hidden && AU.user)
+        if (render && !document.getElementById('friends').hidden && auth.user)
             frRender();
         frToastNewest();
     }
     function frQueue() {
-        clearTimeout(FR.queued);
-        FR.queued = setTimeout(() => frRefresh(true), 200);
+        clearTimeout(friendsState.queued);
+        friendsState.queued = setTimeout(() => frRefresh(true), 200);
     }
     async function frListen(uid) {
         try {
             const d = await sbClient();
-            if (FR.ch) {
+            if (friendsState.ch) {
                 try {
-                    await d.removeChannel(FR.ch);
+                    await d.removeChannel(friendsState.ch);
                 }
                 catch (e) { }
             }
-            FR.ch = d
+            friendsState.ch = d
                 .channel('drpg-friends-' + uid)
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'drpg_friends' }, frQueue)
                 .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'drpg_invites', filter: 'to_uid=eq.' + uid }, (p) => frOnInvite(p.new))
@@ -94,45 +97,45 @@
         }
         catch (e) { }
     }
-    async function frStart() {
-        if (window.MP_TRANSPORT || !SUPABASE_CONFIG.url || !AU.user)
+    async function frStart(render = true) {
+        if (window.MP_TRANSPORT || !SUPABASE_CONFIG.url || !auth.user)
             return;
-        const uid = AU.user.id;
-        if (FR.uid === uid && FR.ch)
+        const uid = auth.user.id;
+        if (friendsState.uid === uid && friendsState.ch)
             return;
-        if (FR.uid !== uid) {
-            FR.handle = null;
-            FR.list = [];
-            FR.invites = [];
-            FR.needHandle = false;
-            FR.err = '';
-            FR.msg = '';
-            FR.shown = new Set();
-            FR.toast = null;
+        if (friendsState.uid !== uid) {
+            friendsState.handle = null;
+            friendsState.list = [];
+            friendsState.invites = [];
+            friendsState.needHandle = false;
+            friendsState.err = '';
+            friendsState.msg = '';
+            friendsState.shown = new Set();
+            friendsState.toast = null;
         }
-        FR.uid = uid;
-        await frRefresh(false);
-        if (!FR.err && FR.handle)
+        friendsState.uid = uid;
+        await frRefresh(render);
+        if (!friendsState.err && friendsState.handle)
             await frListen(uid);
         frToastNewest();
     }
     function frStop() {
-        if (FR.ch) {
-            const c = FR.ch;
-            FR.ch = null;
+        if (friendsState.ch) {
+            const c = friendsState.ch;
+            friendsState.ch = null;
             sbClient()
                 .then((d) => d.removeChannel(c))
                 .catch(() => { });
         }
-        FR.uid = null;
-        FR.handle = null;
-        FR.needHandle = false;
-        FR.list = [];
-        FR.invites = [];
-        FR.err = '';
-        FR.msg = '';
-        FR.toast = null;
-        clearTimeout(FR.timer);
+        friendsState.uid = null;
+        friendsState.handle = null;
+        friendsState.needHandle = false;
+        friendsState.list = [];
+        friendsState.invites = [];
+        friendsState.err = '';
+        friendsState.msg = '';
+        friendsState.toast = null;
+        clearTimeout(friendsState.timer);
         const f = document.getElementById('friends');
         if (f)
             f.hidden = true;
@@ -141,41 +144,41 @@
             i.hidden = true;
     }
     function frToast(inv) {
-        if (!inv || (MP.on && MP.started) || !document.getElementById('friends').hidden)
+        if (!inv || (online.on && online.started) || !document.getElementById('friends').hidden)
             return;
-        FR.toast = inv;
+        friendsState.toast = inv;
         const f = document.getElementById('ivFrom'), t = document.getElementById('ivText');
         if (f)
             f.textContent = 'Invite from @' + (inv.from_handle || 'friend');
         if (t)
             t.textContent = 'Room ' + inv.code + ' · valid for 10 minutes';
         document.getElementById('invite').hidden = false;
-        clearTimeout(FR.timer);
-        FR.timer = setTimeout(() => {
+        clearTimeout(friendsState.timer);
+        friendsState.timer = setTimeout(() => {
             const el = document.getElementById('invite');
             if (el)
                 el.hidden = true;
         }, 15000);
     }
     function frToastNewest() {
-        if (!FR.toast || document.getElementById('invite').hidden) {
-            const inv = FR.invites.find((x) => !FR.shown.has(String(x.id)) && new Date(x.expires_at).getTime() > now());
-            if (inv && !(MP.on && MP.started)) {
-                FR.shown.add(String(inv.id));
+        if (!friendsState.toast || document.getElementById('invite').hidden) {
+            const inv = friendsState.invites.find((x) => !friendsState.shown.has(String(x.id)) && new Date(x.expires_at).getTime() > now());
+            if (inv && !(online.on && online.started)) {
+                friendsState.shown.add(String(inv.id));
                 frToast(inv);
             }
         }
     }
     function frOnInvite(n) {
-        if (!n || !AU.user || String(n.to_uid) !== String(AU.user.id))
+        if (!n || !auth.user || String(n.to_uid) !== String(auth.user.id))
             return;
-        if (FR.invites.some((x) => String(x.id) === String(n.id)))
+        if (friendsState.invites.some((x) => String(x.id) === String(n.id)))
             return;
-        FR.invites.unshift(n);
+        friendsState.invites.unshift(n);
         if (!document.getElementById('friends').hidden)
             frRender();
-        if (!(MP.on && MP.started)) {
-            FR.shown.add(String(n.id));
+        if (!(online.on && online.started)) {
+            friendsState.shown.add(String(n.id));
             frToast(n);
         }
     }
@@ -192,7 +195,7 @@
         const b = document.getElementById('frBody');
         if (!b)
             return;
-        if (!AU.user) {
+        if (!auth.user) {
             b.innerHTML =
                 '<p>Friends need an account. Play online, then come back here.</p><div class="btns"><button class="go" onclick="frLogin()">Log in / register</button></div>';
             return;
@@ -202,39 +205,41 @@
                 '<p class="fr-note">Friends need online play to be set up (Supabase). See Play online for the one-time setup.</p>';
             return;
         }
-        if (FR.err) {
+        if (friendsState.err) {
             b.innerHTML =
                 '<p class="fr-msg">' +
-                    esc(FR.err) +
+                    esc(friendsState.err) +
                     '</p><div class="btns"><button onclick="frRetry()">Try again</button></div>';
             return;
         }
-        if (FR.needHandle) {
+        if (friendsState.needHandle) {
             b.innerHTML =
                 '<p>Pick a username so friends can add you. It is shown to them; 2&ndash;16 letters, numbers or underscores.</p>' +
                     '<div class="fr-add"><input id="frHandle" maxlength="16" value="' +
-                    esc(FR.draft || auName() || '') +
+                    esc(friendsState.draft || auName() || '') +
                     '" placeholder="username" onkeydown="if(event.key===\'Enter\')frSaveHandle()"><button class="go" onclick="frSaveHandle()">Save username</button></div>' +
-                    (FR.msg ? '<p class="fr-msg" role="status">' + esc(FR.msg) + '</p>' : '');
+                    (friendsState.msg
+                        ? '<p class="fr-msg" role="status">' + esc(friendsState.msg) + '</p>'
+                        : '');
             return;
         }
-        const room = MP.on && !MP.started ? MP.code : '';
-        const inv = FR.invites.filter((x) => new Date(x.expires_at).getTime() > now());
-        const req = FR.list.filter((x) => x.status === 'pending' && x.incoming);
-        const out = FR.list.filter((x) => x.status === 'pending' && !x.incoming);
-        const friends = FR.list.filter((x) => x.status === 'accepted');
+        const room = online.on && !online.started ? online.code : '';
+        const inv = friendsState.invites.filter((x) => new Date(x.expires_at).getTime() > now());
+        const req = friendsState.list.filter((x) => x.status === 'pending' && x.incoming);
+        const out = friendsState.list.filter((x) => x.status === 'pending' && !x.incoming);
+        const friends = friendsState.list.filter((x) => x.status === 'accepted');
         let h = '<p class="fr-note">You are <b>@' +
-            esc(FR.handle) +
+            esc(friendsState.handle) +
             '</b>.</p>' +
             '<div class="fr-add"><input id="frName" maxlength="17" placeholder="Add by @username" value="' +
-            esc(FR.addDraft || '') +
+            esc(friendsState.addDraft || '') +
             '" onkeydown="if(event.key===\'Enter\')frAdd()"><button id="frAddBtn" class="go" onclick="frAdd()"' +
-            (FR.adding ? ' disabled' : '') +
+            (friendsState.adding ? ' disabled' : '') +
             '>' +
-            (FR.adding ? 'Sending…' : 'Add friend') +
+            (friendsState.adding ? 'Sending…' : 'Add friend') +
             '</button></div>' +
             '<p class="fr-note">Use the @username shown under your friend’s Friends heading; with or without the @ is fine.</p>' +
-            (FR.msg ? '<p class="fr-msg" role="status">' + esc(FR.msg) + '</p>' : '');
+            (friendsState.msg ? '<p class="fr-msg" role="status">' + esc(friendsState.msg) + '</p>' : '');
         if (inv.length) {
             h += '<h3>Invites</h3>';
             for (const i of inv) {
@@ -282,17 +287,17 @@
         b.innerHTML = h;
     }
     async function frAdd() {
-        if (FR.adding)
+        if (friendsState.adding)
             return;
         const el = document.getElementById('frName');
         const raw = ((el && el.value) || '').trim();
         const name = raw.replace(/^@+/, '').trim();
-        FR.addDraft = raw;
+        friendsState.addDraft = raw;
         if (!name)
             return frSay('Enter your friend’s username (the @name on their Friends screen).');
         if (!nameOk(name))
             return frSay('Username: 2-16 letters, numbers or underscores (the @ is optional).');
-        FR.adding = true;
+        friendsState.adding = true;
         frSay('Sending request to @' + name + '…');
         try {
             const d = await sbClient();
@@ -308,7 +313,7 @@
                 incoming: 'They already sent you a request — accept it below.',
             };
             if (r.data === 'sent')
-                FR.addDraft = '';
+                friendsState.addDraft = '';
             frSay(map[r.data] || 'Could not send the request.');
             frRefresh(true);
         }
@@ -317,7 +322,7 @@
             frSay(frErr(e));
         }
         finally {
-            FR.adding = false;
+            friendsState.adding = false;
             if (!document.getElementById('friends').hidden)
                 frRender();
         }
@@ -349,11 +354,11 @@
         }
     }
     async function frInvite(uid) {
-        if (!MP.on || MP.started)
+        if (!online.on || online.started)
             return frSay('Create a room first.');
         try {
             const d = await sbClient();
-            const r = await d.rpc('drpg_invite_friend', { p_uid: uid, p_code: MP.code });
+            const r = await d.rpc('drpg_invite_friend', { p_uid: uid, p_code: online.code });
             if (r.error)
                 throw r.error;
             const map = {
@@ -372,7 +377,7 @@
     async function frSaveHandle() {
         const el = document.getElementById('frHandle');
         const h = ((el && el.value) || '').trim();
-        FR.draft = h;
+        friendsState.draft = h;
         if (!nameOk(h))
             return frSay('Username: 2-16 letters, numbers or underscores.');
         try {
@@ -383,16 +388,16 @@
             if (!r.data)
                 return frSay('That username is taken. Choose another.');
             const oldName = auName();
-            FR.handle = r.data;
-            FR.needHandle = false;
-            FR.draft = '';
+            friendsState.handle = r.data;
+            friendsState.needHandle = false;
+            friendsState.draft = '';
             try {
-                await d.auth.updateUser({ data: { username: FR.handle } });
+                await d.auth.updateUser({ data: { username: friendsState.handle } });
             }
             catch (e) { }
-            PROF.name = FR.handle;
-            if (typeof S !== 'undefined' && S.pn && S.pn.A && S.pn.A[0] === oldName)
-                S.pn.A[0] = FR.handle;
+            profile.name = friendsState.handle;
+            if (typeof setup !== 'undefined' && setup.pn && setup.pn.A && setup.pn.A[0] === oldName)
+                setup.pn.A[0] = friendsState.handle;
             try {
                 saveProf();
             }
@@ -403,9 +408,9 @@
                 menuUser();
             if (typeof drawProfile === 'function' && !document.getElementById('profile').hidden)
                 drawProfile();
-            frSay('You are @' + FR.handle + '.');
+            frSay('You are @' + friendsState.handle + '.');
             frRefresh(true);
-            if (!FR.ch)
+            if (!friendsState.ch)
                 frStart();
         }
         catch (e) {
@@ -418,12 +423,14 @@
             await d.from('drpg_invites').delete().eq('id', id);
         }
         catch (e) { }
-        FR.invites = FR.invites.filter((x) => String(x.id) !== String(id));
-        if (FR.toast && String(FR.toast.id) === String(id))
-            FR.toast = null;
+        friendsState.invites = friendsState.invites.filter((x) => String(x.id) !== String(id));
+        if (friendsState.toast && String(friendsState.toast.id) === String(id))
+            friendsState.toast = null;
     }
     async function frJoin(id) {
-        const inv = id ? FR.invites.find((x) => String(x.id) === String(id)) : FR.toast;
+        const inv = id
+            ? friendsState.invites.find((x) => String(x.id) === String(id))
+            : friendsState.toast;
         if (!inv)
             return;
         const code = inv.code;
@@ -431,7 +438,7 @@
         const box = document.getElementById('invite');
         if (box)
             box.hidden = true;
-        clearTimeout(FR.timer);
+        clearTimeout(friendsState.timer);
         document.getElementById('friends').hidden = true;
         mpJoinCode(code);
     }
@@ -441,7 +448,7 @@
     }
     function frLater() {
         document.getElementById('invite').hidden = true;
-        clearTimeout(FR.timer);
+        clearTimeout(friendsState.timer);
     }
     async function frOpen() {
         const m = document.getElementById('friends');
@@ -449,14 +456,15 @@
         const box = document.getElementById('invite');
         if (box)
             box.hidden = true;
-        clearTimeout(FR.timer);
+        clearTimeout(friendsState.timer);
         document.getElementById('frBody').innerHTML = '<p class="st">Loading…</p>';
         try {
             await auInit();
         }
         catch (e) { }
-        if (AU.user) {
-            await frStart();
+        if (auth.user) {
+            /* keep 'Loading…' up until everything is in, then draw once */
+            await frStart(false);
             await frRefresh(false);
         }
         frRender();
@@ -466,9 +474,9 @@
         mpOpen();
     }
     async function frRetry() {
-        FR.err = '';
+        friendsState.err = '';
         await frRefresh(true);
-        if (AU.user && !FR.err && FR.handle && !FR.ch)
+        if (auth.user && !friendsState.err && friendsState.handle && !friendsState.ch)
             frStart();
     }
     /* expose the inline-handler API */
@@ -496,7 +504,7 @@
         }))
             .catch(() => { });
         setTimeout(() => {
-            if (AU.user)
+            if (auth.user)
                 frStart();
         }, 1200);
     }
