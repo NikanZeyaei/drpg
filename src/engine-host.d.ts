@@ -17,3 +17,5 @@ declare const notice: EngineHost['notice'];
 declare const ico: EngineHost['ico'];
 declare const SFX: EngineHost['SFX'];
 declare const sleep: EngineHost['sleep'];
+/* optional screen hook: tells the popup that the target cannot defend */
+declare const rollNoDefense: ((atk: Unit, def: Unit, tot: number) => void) | undefined;

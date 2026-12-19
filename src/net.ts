@@ -1955,7 +1955,7 @@ setInterval(() => {
 function uiSay(t: string) {
   const u = speaker();
   if (!u) return;
-  if (online.on && online.started) mpSend({ t: 'chat', id: u.id, text: String(t).slice(0, 60) });
+  if (online.on && online.started) mpSend({ t: 'chat', id: u.id, text: String(t).slice(0, 240) });
   say(u, t);
 }
 globalThis.render = function (this: unknown) {

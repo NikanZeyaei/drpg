@@ -317,13 +317,36 @@ interface RoomMessage {
    build.py wraps the compiled engine in createEngine(host) for the server
    (supabase/functions/verify-match/engine.mjs) and generates engine.d.mts from this file. */
 
+/** Context for the dice popup: an attack roll, the target's defense roll, or a generic roll. */
+interface RollContext {
+  kind: 'attack' | 'defense';
+  /** Attacker (attack) or defender (defense). */
+  u?: Unit;
+  /** Target (attack) or attacker (defense). */
+  t?: Unit;
+  /** Attacker (defense). */
+  atk?: Unit;
+  /** Attacker's dice (attack). */
+  rolls?: number[];
+  /** Defender's die (defense). */
+  roll?: number;
+  /** Plain note for generic rolls. */
+  note?: string;
+  /** Attack total (damage before defense). */
+  tot?: number;
+  /** Base roll total before flat modifiers. */
+  base?: number;
+  /** Flat modifiers: [label, amount]. */
+  mods?: [string, number][];
+}
+
 /** The screen hooks the engine calls. The browser defines them in ui.ts; the server passes
     do-nothing stand-ins to createEngine(). Must match `host` in build.py. */
 interface EngineHost {
   /** Appends a line of HTML to the match log. */
   log(html: string): void;
-  /** Shows dice being rolled, with a label and a note. */
-  show(label: string, dice: number[], note?: string): Promise<void>;
+  /** Shows dice being rolled, with a label and an optional note and popup context. */
+  show(label: string, dice: number[], note?: string, ctx?: RollContext): Promise<void>;
   /** Redraws the board. */
   render(): void;
   /** Floats a number or word over a unit (`cls` picks the colour, e.g. 'hl' for heals). */

@@ -100,80 +100,126 @@ function log(m: string) {
   l.appendChild(d);
   l.scrollTop = l.scrollHeight;
 }
-const PIPS: Record<number, number[][]> = {
-  1: [[8, 8]],
-  2: [
-    [11, 5],
-    [5, 11],
-  ],
-  3: [
-    [11, 5],
-    [8, 8],
-    [5, 11],
-  ],
-  4: [
-    [5, 5],
-    [11, 5],
-    [5, 11],
-    [11, 11],
-  ],
-  5: [
-    [5, 5],
-    [11, 5],
-    [8, 8],
-    [5, 11],
-    [11, 11],
-  ],
-  6: [
-    [5, 5],
-    [5, 8],
-    [5, 11],
-    [11, 5],
-    [11, 8],
-    [11, 11],
-  ],
+const DICEWORD: Record<number, string> = {
+  1: 'one',
+  2: 'two',
+  3: 'three',
+  4: 'four',
+  5: 'five',
+  6: 'six',
 };
-const PIP_OUTLINE = [
-  [0.496, -0.239],
-  [0.343, -0.43],
-  [0.122, -0.536],
-  [-0.122, -0.536],
-  [-0.343, -0.43],
-  [-0.496, -0.239],
-  [-0.55, 0],
-  [-0.496, 0.239],
-  [-0.343, 0.43],
-  [-0.122, 0.536],
-  [0.122, 0.536],
-  [0.343, 0.43],
-  [0.496, 0.239],
-  [0.55, 0],
-];
-const f3 = (n: number) => +n.toFixed(3);
-function dieHtml(v: number) {
-  if (!PIPS[v]) return `<span class=d>${v}</span>`;
-  const pips = PIPS[v]
-    .map(
-      ([x, y]) =>
-        PIP_OUTLINE.map(([dx, dy], i) => (i ? 'L' : 'M') + f3(x + dx) + ' ' + f3(y + dy)).join(
-          ' ',
-        ) + ' Z',
-    )
-    .join(' ');
-  return `<svg class=die title="${v}" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.833" stroke-linecap="round" stroke-linejoin="round"><g><path d="M2.5 2.5 L13.5 2.5 L13.5 13.5 L2.5 13.5 L2.5 2.5 Z ${pips}" fill="currentColor" fill-rule="evenodd" stroke="none"/><rect x="2.5" y="2.5" width="11" height="11" rx="0" fill="none"/></g></svg>`;
+interface RollOutcome {
+  label: string;
+  val: number;
 }
-async function show(label: string, vals: number[], note = '') {
+interface RollState {
+  generic?: boolean;
+  label?: string;
+  vals?: number[];
+  note?: string;
+  atk?: Unit;
+  def?: Unit;
+  rolls?: number[];
+  mods?: [string, number][];
+  tot?: number;
+  defRoll?: number | null;
+  defDone?: boolean;
+  outcome?: RollOutcome | null;
+}
+let ROLL: RollState | null = null;
+let SHOWHELP = false;
+function dieHtml(v: number, red = false, delay = 0) {
+  return v < 1 || v > 6
+    ? `<span class=d>${v}</span>`
+    : `<img class="die${red ? ' red' : ''}" style="animation-delay:${delay}ms" src="dice/${DICEWORD[v] || 'one'}${red ? '-red' : ''}.svg" alt="${v}" draggable="false">`;
+}
+function renderRoll() {
+  const st = document.querySelector<HTMLElement>('#stage');
+  if (!st) return;
+  st.classList.remove('out');
+  st.innerHTML = !ROLL ? '' : ROLL.generic ? genericCardHtml(ROLL) : attackCardHtml(ROLL);
+}
+function genericCardHtml(r: RollState) {
+  return `<div class="rcard gen"><div class=rgenhead>${esc(r.label || '')}</div><div class="rdice gen">${(r.vals || []).map((v) => dieHtml(v, false)).join('')}</div>${r.note ? `<div class=rgennote>${r.note}</div>` : ''}</div>`;
+}
+function attackCardHtml(r: RollState) {
+  const a = r.atk!,
+    d = r.def!,
+    o = r.outcome;
+  const mods = (r.mods || [])
+    .slice(0, 4)
+    .map(
+      ([n, v]) =>
+        `<div class=rmod style="color:${v < 0 ? '#F24956' : '#00D22E'}">${v > 0 ? '+' : ''}${v} ${esc(n)}</div>`,
+    )
+    .join('');
+  const dice = (r.rolls || []).map((v, i) => dieHtml(v, i > 0, i * 95)).join('');
+  return `<div class=rcard><div class=rtop><span class="rlab left">Attack</span><div class="rwho atk"><b>${esc(a.hero)}</b><small>${esc(a.pname)}</small></div><div class="rwho def"><b>${esc(d.hero)}</b><small>${esc(d.pname)}</small></div><span class="rlab right">Defense</span></div>
+ <div class="rdice atk">${dice}</div><div class="rdice def">${r.defRoll != null ? dieHtml(r.defRoll, false) : ''}</div>
+ <div class=rmods>${mods}</div>
+ <div class=rmath><span class=rnum>${r.tot}</span><span class=rx>×</span><span class=rnum>${r.defDone ? (r.defRoll ?? '—') : '?'}</span></div>
+ <div class="rbanner${o ? ' show' : ''}"><span class=rout>${o ? esc(o.label) : ''}</span>${o ? `<b class=rval>${o.val}</b>` : ''}</div></div>`;
+}
+async function show(label: string, vals: number[], note = '', ctx?: RollContext) {
   SFX.play('roll');
-  const d = document.createElement('div');
-  d.className = 'roll';
-  d.innerHTML = `<b>${label}</b> ${vals.map(dieHtml).join('')} ${note}`;
-  $('#stage').appendChild(d);
   log(` ${label}: ${vals.join(', ')} ${note}`);
+  if (ctx && ctx.kind === 'attack' && ctx.u && ctx.t) {
+    ROLL = {
+      atk: ctx.u,
+      def: ctx.t,
+      rolls: ctx.rolls || vals,
+      mods: ctx.mods || [],
+      note: ctx.note || note,
+      tot: ctx.tot,
+      defRoll: null,
+      defDone: false,
+      outcome: null,
+    };
+    renderRoll();
+  } else if (ctx && ctx.kind === 'defense' && ctx.atk && ctx.u) {
+    if (!ROLL || !ROLL.atk || ROLL.atk.id !== ctx.atk.id || !ROLL.def || ROLL.def.id !== ctx.u.id) {
+      ROLL = {
+        atk: ctx.atk,
+        def: ctx.u,
+        rolls: [],
+        mods: [],
+        tot: ctx.tot,
+        defRoll: null,
+        defDone: false,
+        outcome: null,
+      };
+    }
+    const r = ctx.roll || 0,
+      t = ctx.tot || 0;
+    ROLL.defRoll = r;
+    ROLL.defDone = true;
+    ROLL.outcome =
+      r === 6
+        ? { label: 'Reflected', val: t }
+        : r >= 4
+          ? { label: 'Half Damage', val: Math.ceil(t / 2) }
+          : { label: 'Full Damage', val: t };
+    renderRoll();
+  } else {
+    ROLL = { generic: true, label, vals, note };
+    renderRoll();
+  }
   await sleep(650);
 }
+function rollNoDefense(atk: Unit, def: Unit, tot: number) {
+  if (!ROLL || !ROLL.atk || ROLL.atk.id !== atk.id || !ROLL.def || ROLL.def.id !== def.id) return;
+  ROLL.defDone = true;
+  ROLL.defRoll = null;
+  ROLL.outcome = { label: 'Full Damage', val: tot };
+  renderRoll();
+}
 function stageReset() {
-  $('#stage').innerHTML = '';
-  $('#stage').classList.remove('out');
+  const e = document.querySelector<HTMLElement>('#stage');
+  if (e) {
+    e.innerHTML = '';
+    e.classList.remove('out');
+  }
+  ROLL = null;
 }
 function afterRun() {
   toPanel();
@@ -271,16 +317,20 @@ const SPRITES: Record<string, { u: string; w: number; h?: number }> = {
 };
 /* status badges: the small icons in the top-right corner of each model. The name is the tooltip/accessible label. */
 const STATUS_ICON = {
-  perma: ['status/skill-permanent-buff.png', 'Permanent buff'],
-  frozen: ['status/frozen.png', 'Frozen'],
-  poison: ['status/poison.png', 'Poison'],
-  extra: ['status/extra-roll.png', 'Extra roll'],
-  healing: ['status/healing.png', 'Healing'],
-  stun: ['status/stun.png', 'Stun'],
-  buff: ['status/buff.png', 'Buff'],
-  debuff: ['status/debuff.png', 'Debuff'],
-  defdown: ['status/defence-debuff.png', 'Defence debuff'],
-  defup: ['status/defence-buff.png', 'Defence buff'],
+  perma: ['status/attack_buff.svg', 'Permanent buff'],
+  frozen: ['status/frozen.svg', 'Frozen'],
+  poison: ['status/poisoned.svg', 'Poisoned'],
+  extra: ['status/extra_roll.svg', 'Extra roll'],
+  healing: ['status/healing.svg', 'Healing'],
+  stun: ['status/stun.svg', 'Stunned'],
+  buff: ['status/attack_buff.svg', 'Attack buff'],
+  debuff: ['status/attack_debuff.svg', 'Attack debuff'],
+  defdown: ['status/defense_debuff.svg', 'Defence debuff'],
+  defup: ['status/defense_buff.svg', 'Defence buff'],
+  less: ['status/less_roll.svg', 'Reduced roll'],
+  burn: ['status/burn.svg', 'Burning'],
+  bleed: ['status/bleeding.svg', 'Bleeding'],
+  sleep: ['status/sleep.svg', 'Asleep'],
 };
 function statusHtml(u: Unit) {
   if (!u || !u.alive) return '';
@@ -304,8 +354,8 @@ function statusHtml(u: Unit) {
       'Silenced' + (sn ? ' (' + sn + ')' : '') + (u.sil.n > 1 ? ' (' + u.sil.n + ' turns)' : ''),
     );
   }
-  if (u.halfT > 0) add('debuff', 'Damage halved' + (u.halfT > 1 ? ' (' + u.halfT + ' turns)' : ''));
-  if (u.capT > 0) add('debuff', 'Damage capped' + (u.capT > 1 ? ' (' + u.capT + ' turns)' : ''));
+  if (u.halfT > 0) add('less', 'Damage halved' + (u.halfT > 1 ? ' (' + u.halfT + ' turns)' : ''));
+  if (u.capT > 0) add('less', 'Damage capped' + (u.capT > 1 ? ' (' + u.capT + ' turns)' : ''));
   if (u.intim > 0) add('defdown', 'Intimidated' + (u.intim > 1 ? ' (' + u.intim + ' turns)' : ''));
   if (u.boosts && u.boosts.length)
     add(
@@ -316,10 +366,10 @@ function statusHtml(u: Unit) {
         Math.max(...u.boosts.map((b) => b.t | 0)) +
         ' turns)',
     );
-  if (u.nextDouble) add('buff', 'Acts twice next turn');
-  if (u.extra > 0) add('buff', 'Extra action' + (u.extra > 1 ? ' ×' + u.extra : ''));
+  if (u.nextDouble) add('extra', 'Acts twice next turn');
+  if (u.extra > 0) add('extra', 'Extra action' + (u.extra > 1 ? ' ×' + u.extra : ''));
   if (u.moon > 0) add('buff', 'Invisible (' + u.moon + ' turn' + (u.moon > 1 ? 's' : '') + ')');
-  if (u.hero === 'Hunter' && u.fire > 0) add('buff', 'On fire ×' + (1 + u.fire));
+  if (u.hero === 'Hunter' && u.fire > 0) add('burn', 'On fire ×' + (1 + u.fire));
   if (u.hero === 'Pixie' && u.nimble) add('buff', 'Nimble');
   if (+u.prot > 0) add('defup', 'Protected' + (+u.prot > 1 ? ' ×' + u.prot : ''));
   if (u.meloT > 0) add('defup', 'Less damage' + (u.meloT > 1 ? ' (' + u.meloT + ' turns)' : ''));
@@ -346,7 +396,7 @@ function statusHtml(u: Unit) {
       const [src, label] = STATUS_ICON[k],
         detail = a.join(' · '),
         title = detail.toLowerCase().includes(label.toLowerCase()) ? detail : label + ': ' + detail;
-      return `<span class="st ${k}" data-status="${k}" title="${esc(title)}" aria-label="${esc(title)}"><img src="${src}" alt="${esc(label)}" width="18" height="18" draggable="false"></span>`;
+      return `<span class="st ${k}" data-status="${k}" data-tip="${esc(title)}" title="${esc(title)}" aria-label="${esc(title)}"><img src="${src}" alt="${esc(label)}" width="18" height="18" draggable="false"></span>`;
     })
     .join('');
 }
@@ -520,9 +570,6 @@ function buildStage() {
     '<svg class="bg"></svg><svg class="gnd"></svg><div class=bn></div>' +
     game.units.map(sp).join('');
   layoutStage();
-  const cl = $('#game .cols');
-  cl.innerHTML = game.teams.map((t) => `<div class="team" id="t${t}"></div>`).join('');
-  cl.classList.toggle('many', game.teams.length > 2);
   startMotes($('#arena').querySelector<HTMLCanvasElement>('.motes'));
 }
 window.addEventListener('resize', () => {
@@ -790,42 +837,148 @@ document.addEventListener('click', (e) => {
 document
   .querySelectorAll('.snd')
   .forEach((b) => (b.textContent = 'Sound: ' + (SFX.on() ? 'on' : 'off')));
+type OverlayName = 'score' | 'chat' | 'log';
+function topImg(id: string, on: boolean) {
+  const b = document.querySelector<HTMLButtonElement>('#' + id);
+  if (!b) return;
+  const im = b.querySelector<HTMLImageElement>('img');
+  const base =
+    id === 'btnMenu'
+      ? 'menu'
+      : id === 'btnScoreboard'
+        ? 'scoreboard'
+        : id === 'btnChat'
+          ? 'chat'
+          : 'log';
+  if (im) im.src = 'icons/nav-' + base + (on ? '-on' : '') + '.svg';
+  b.classList.toggle('on', !!on);
+}
+function ovEl(n: OverlayName) {
+  return document.querySelector<HTMLElement>(
+    '#' + ({ score: 'ovScore', chat: 'ovChat', log: 'ovLog' } as const)[n],
+  );
+}
+function syncOverlay(n: OverlayName, open: boolean) {
+  const e = ovEl(n);
+  if (!e) return;
+  e.hidden = !open;
+  topImg(n === 'score' ? 'btnScoreboard' : n === 'chat' ? 'btnChat' : 'btnLog', open);
+  if (open && n === 'score') {
+    const sb = document.querySelector<HTMLElement>('#sbBody');
+    if (sb) sb.innerHTML = sbHtml();
+  }
+  if (open && n === 'chat') {
+    document.querySelectorAll('#arena .bub').forEach((b) => b.remove());
+    renderChat();
+  }
+}
+function closeOverlay(n: OverlayName) {
+  syncOverlay(n, false);
+}
+function toggleOverlay(n: OverlayName) {
+  const e = ovEl(n);
+  if (!e) return;
+  const open = !!e.hidden;
+  for (const x of ['score', 'chat', 'log'] as OverlayName[]) if (x !== n) closeOverlay(x);
+  syncOverlay(n, open);
+}
 function askLeave() {
-  $('#gdBody').innerHTML =
-    `<h2>Leave match?</h2><p>The current match will end and you will return to the main menu.</p><div class=btns><button class="go" onclick="leave()">Leave match</button><button onclick="$('#guide').hidden=true">Stay</button></div>`;
-  $('#guide').hidden = false;
+  const m = document.querySelector<HTMLElement>('#ovMenu');
+  if (!m) return;
+  if (!m.hidden) {
+    closeMenu();
+    return;
+  }
+  for (const x of ['score', 'chat', 'log'] as OverlayName[]) closeOverlay(x);
+  m.hidden = false;
+  topImg('btnMenu', true);
+}
+function closeMenu() {
+  const m = document.querySelector<HTMLElement>('#ovMenu');
+  if (m) m.hidden = true;
+  topImg('btnMenu', false);
+}
+function menuOpen(k: string) {
+  closeMenu();
+  if (k === 'guide') openGuide();
+  else if (k === 'settings') openSettings();
+  else leave();
 }
 function leave() {
   screenEpoch++;
-  ['#guide', '#tree', '#picker', '#notice'].forEach((x) => ($(x).hidden = true));
-  ['#log', '#stage', '#panel', '#board', '#arena', '#score', '#chat'].forEach(
-    (x) => ($(x).innerHTML = ''),
+  SHOWHELP = false;
+  ROLL = null;
+  CHAT = [];
+  topImg('btnMenu', false);
+  ['#guide', '#tree', '#picker', '#notice', '#ovWin', '#ovMenu'].forEach((x) => {
+    const e = document.querySelector<HTMLElement>(x);
+    if (e) e.hidden = true;
+  });
+  for (const x of ['score', 'chat', 'log'] as OverlayName[]) closeOverlay(x);
+  ['#log', '#stage', '#panel', '#playerbar', '#arena', '#score', '#chat', '#sbBody'].forEach(
+    (x) => {
+      const e = document.querySelector<HTMLElement>(x);
+      if (e) e.innerHTML = '';
+    },
   );
-  $('#game').hidden = true;
+  const hd = document.querySelector<HTMLElement>('#hud');
+  if (hd) hd.classList.remove('won', 'help');
+  const ge = document.querySelector<HTMLElement>('#game');
+  if (ge) ge.hidden = true;
   game = null as unknown as Game; // no match: the screens check `game` before using it
   showMenu();
 }
+interface ChatLine {
+  u: Unit;
+  t: string;
+  mine: boolean;
+}
+let CHAT: ChatLine[] = [];
 function buildChat() {
-  const us = game.units.filter((u) => !u.minion);
-  $('#chat').innerHTML =
-    `<div class=crow><select id="cwho"><option value="cur">Current turn</option>${us.map((u) => `<option value="${u.id}">${u.hero} (${u.pname})</option>`).join('')}</select><input id="ctext" maxlength=60 placeholder="Say something..." onkeydown="if(event.key=='Enter')sendChat()"><button class="go" onclick="sendChat()">Send</button></div><div class=cq>${['GG', 'Nice!', 'Oops', 'Help!', 'Thanks', 'Run!'].map((t) => `<button onclick="uiSay('${t}')">${t}</button>`).join('')}</div>`;
+  CHAT = [];
+  const c = document.querySelector<HTMLElement>('#chat');
+  if (!c) return;
+  c.innerHTML = `<div class=chat-msgs id=chatMsgs></div><div class=chat-compose><input id=ctext maxlength=240 placeholder="Type your message" onkeydown="if(event.key=='Enter')sendChat()"><button class=chat-send onclick="sendChat()">Send</button></div>`;
+  renderChat();
 }
 const speaker = () => {
-  const v = $('#cwho').value;
-  return v == 'cur' ? game.cur || game.units[0] : game.units[+v];
+  if (typeof online !== 'undefined' && online.on && online.started && game) {
+    const own = game.units.filter((u) => !u.minion && online.ctl[u.id] === online.id);
+    return game.cur && online.ctl[game.cur.id] === online.id
+      ? game.cur
+      : own.find((u) => u.alive) || own[0] || game.cur || undefined;
+  }
+  return game.cur || (game && game.units.find((u) => !u.minion));
 };
+const chatSide = (u: Unit) => {
+  if (typeof online !== 'undefined' && online.on && online.started)
+    return online.ctl[u.id] === online.id;
+  return !!(game && game.cur && u.team === game.cur.team);
+};
+function renderChat() {
+  const m = document.querySelector<HTMLElement>('#chatMsgs');
+  if (!m) return;
+  const isTeam = game && game.teams.length <= 2;
+  m.innerHTML = CHAT.map((c) => {
+    const side = c.mine ? 'out' : 'in';
+    return `<div class="cmsg ${side}"><div class=cav><span>${fig(c.u.hero)}</span></div><div class=cbody><div class=cbub>${esc(c.t)}</div><small class=ccap>${esc(c.u.pname)} - ${esc(c.u.hero)} (${isTeam ? 'Team ' : 'Player '}${esc(c.u.team)})</small></div></div>`;
+  }).join('');
+  m.scrollTop = m.scrollHeight;
+}
 function sendChat() {
-  const i = $('#ctext'),
-    t = i.value.trim();
+  const i = document.querySelector<HTMLInputElement>('#ctext');
+  if (!i) return;
+  const t = i.value.trim();
   if (!t) return;
   uiSay(t);
   i.value = '';
 }
 function say(u: Unit, t: string) {
   if (!u || !game) return;
-  t = String(t).slice(0, 60);
+  t = String(t).slice(0, 240);
   const e = spr(u);
-  if (e) {
+  const ov = document.querySelector<HTMLElement>('#ovChat');
+  if (e && (!ov || ov.hidden)) {
     e.querySelectorAll('.bub').forEach((b) => b.remove());
     const b = document.createElement('div');
     b.className = 'bub';
@@ -835,13 +988,9 @@ function say(u: Unit, t: string) {
   }
   log(`<b>${u.name}</b>: ${esc(t)}`);
   SFX.play('chat');
-}
-function gtab(t: string) {
-  game.tab = t;
-  $('#game').dataset.tab = t;
-  document
-    .querySelectorAll<HTMLElement>('#gtabs button')
-    .forEach((b) => b.classList.toggle('on', b.dataset.t == t));
+  CHAT.push({ u, t, mine: chatSide(u) });
+  if (CHAT.length > 80) CHAT.shift();
+  renderChat();
 }
 /* ---------- Profile (local for now; shaped so an account/sync layer can plug in later) ---------- */
 const PROFILE_KEY = 'drpg_profile';
@@ -1210,6 +1359,7 @@ function closeStage() {
     if (e.classList.contains('out')) {
       e.innerHTML = '';
       e.classList.remove('out');
+      ROLL = null;
     }
   }, 250);
 }
@@ -1311,144 +1461,373 @@ function board() {
     .join('');
 }
 function setPanel(html: string, key: string) {
-  const p = $('#panel');
-  if (game.pkey === key) {
-    p.innerHTML = html;
-    return;
-  }
-  game.pkey = key;
-  const h0 = p.offsetHeight;
-  p.style.height = '';
+  const p = document.querySelector<HTMLElement>('#panel');
+  if (!p) return;
   p.innerHTML = html;
-  const h1 = p.offsetHeight;
-  if (Math.abs(h0 - h1) > 2 && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
-    p.style.height = h0 + 'px';
-    p.style.overflow = 'hidden';
-    void p.offsetHeight;
-    p.style.transition = 'height .4s cubic-bezier(.3,.7,.2,1)';
-    p.style.height = h1 + 'px';
-    clearTimeout(game.ph);
-    game.ph = setTimeout(() => {
-      p.style.height = '';
-      p.style.overflow = '';
-      p.style.transition = '';
-    }, 430);
+  p.dataset.key = key || '';
+}
+function toggleHelp() {
+  SHOWHELP = !SHOWHELP;
+  render();
+}
+function scoreVal(T: TeamId) {
+  const us = game.units.filter((u) => u.team == T && !u.minion);
+  return hasRespawns() ? game.score[T] : sum(us.map((u) => u.kills));
+}
+function scoreSub(T: TeamId) {
+  const us = game.units.filter((u) => u.team == T && !u.minion),
+    al = living(us).length,
+    K = game.mode == 'king' ? game.units[game.kings[T]] : null;
+  return hasRespawns()
+    ? 'first to ' + game.goal
+    : game.mode == 'king'
+      ? 'king ' + (K ? K.hp + '/' + K.maxhp + ' HP' : '')
+      : al + '/' + us.length + ' alive';
+}
+function teamPill(T: TeamId) {
+  return `<div class="ts ${T}" title="${esc(game.names[T] + ' — ' + scoreVal(T) + ' (' + scoreSub(T) + ')')}"><span class=ts-name>${game.names[T]}</span></div>`;
+}
+function scoreDigit(T: TeamId) {
+  return `<b class=ts-sc title="${esc(game.names[T] + ': ' + scoreVal(T) + ' — ' + scoreSub(T))}"><span>${scoreVal(T)}</span></b>`;
+}
+function topScoreHtml() {
+  const vs = `<img class="vs-img" src="icons/versus.svg" alt="VS">`;
+  if (game.teams.length <= 2) {
+    const A = game.teams[0],
+      B = game.teams[1];
+    return teamPill(A) + scoreDigit(A) + vs + scoreDigit(B) + teamPill(B);
   }
-  p.classList.remove('swap');
-  void p.offsetWidth;
-  p.classList.add('swap');
+  return game.teams
+    .map((T) => `<span class="ts-pair">${teamPill(T)}${scoreDigit(T)}</span>`)
+    .join(vs);
+}
+function stateTag(u: Unit) {
+  if (u.nirv > 0) return '[Nirvana]';
+  if (u.moon > 0) return '[Dark Moon]';
+  if (u.doll) return '[Doll]';
+  return '';
+}
+function sbHtml() {
+  const icons = [1, 2, 3, 4, 5, 6, 7]
+    .map((i) => `<div class="sb-cell sb-ic"><img src="icons/sb-${i}.svg" alt=""></div>`)
+    .join('');
+  return (
+    `<div class="sb-grid">` +
+    game.teams
+      .map((T) => {
+        const us = game.units.filter((u) => u.team == T && !u.minion);
+        return (
+          `<section class="sb-team ${T}"><div class="sb-row sb-head"><div class=sb-player></div>${icons}</div>` +
+          us
+            .map((u) => {
+              const vals = [
+                u.kills,
+                u.deaths,
+                u.assists,
+                u.dealt,
+                u.taken,
+                u.healed,
+                Math.round(mvpScore(u)),
+              ];
+              return (
+                `<div class=sb-row><div class=sb-player><b>${esc(u.hero)}</b><span>${esc(u.pname)}</span></div>` +
+                vals
+                  .map((v, i) => `<div class="sb-cell ${i < 3 ? 'pri' : 'sec'}">${v}</div>`)
+                  .join('') +
+                `</div>`
+              );
+            })
+            .join('') +
+          `</section>`
+        );
+      })
+      .join('') +
+    `</div>`
+  );
+}
+interface PBBest {
+  kills: number;
+  deaths: number;
+  assists: number;
+}
+interface WinStats {
+  kills: number;
+  deaths: number;
+  assists: number;
+}
+interface WinDots {
+  kills?: boolean;
+  deaths?: boolean;
+  assists?: boolean;
+}
+interface WinSummary {
+  w: TeamId;
+  m: Unit;
+  stats: WinStats;
+  dots: WinDots;
+}
+function loadPB(): Record<string, PBBest> {
+  try {
+    return (JSON.parse(localStorage.getItem('drpg_pb') || '{}') || {}) as Record<string, PBBest>;
+  } catch (e) {
+    return {};
+  }
+}
+function winData(w: TeamId): WinSummary | null {
+  const m = mvp();
+  if (!m) return null;
+  const pb = loadPB(),
+    key = (m.pname || '') + '|' + m.hero,
+    prev = pb[key] || null,
+    st: WinStats = { kills: m.kills, deaths: m.deaths, assists: m.assists },
+    dots: WinDots = {};
+  if (prev) {
+    dots.kills = st.kills > prev.kills;
+    dots.assists = st.assists > prev.assists;
+    dots.deaths = st.deaths < prev.deaths;
+  } else {
+    dots.kills = true;
+    dots.assists = true;
+  }
+  pb[key] = {
+    kills: prev ? Math.max(prev.kills, st.kills) : st.kills,
+    assists: prev ? Math.max(prev.assists, st.assists) : st.assists,
+    deaths: prev ? Math.min(prev.deaths, st.deaths) : st.deaths,
+  };
+  try {
+    localStorage.setItem('drpg_pb', JSON.stringify(pb));
+  } catch (e) {}
+  return { w, m, stats: st, dots };
+}
+function winHtml(d: WinSummary) {
+  const m = d.m,
+    st = d.stats,
+    dots = d.dots,
+    dot = (k: keyof WinStats) => (dots[k] ? `<i class=wdot title="New personal best"></i>` : '');
+  const rows: [string, keyof WinStats][] = [
+    ['Kill', 'kills'],
+    ['Death', 'deaths'],
+    ['Assist', 'assists'],
+  ];
+  return `<div class=win-panel><i class="wcorner tr"></i><i class="wcorner bl"></i><h1>Victory!</h1><div class=wribbon>${esc(game.names[d.w])}</div><h2>MVP of the Game</h2><div class=wmvp><div class=wm-av>${fig(m.hero)}</div><div class=wm-info><b>${esc(m.pname)}</b><span>As ${esc(m.hero)}</span><span>${esc(game.names[m.team])}</span></div></div>
+ <div class=wstats>${rows.map(([lbl, k]) => `<div class=wstat><small>${lbl}</small><b>${st[k]}${dot(k)}</b></div>`).join('')}</div>
+ <div class=wbtns><button class="wbtn score" onclick="winScore()">Scoreboard</button><button class="wbtn exit" onclick="leave()">Exit</button></div></div>`;
+}
+function renderWin() {
+  const e = document.querySelector<HTMLElement>('#ovWin');
+  if (!e) return;
+  const gx = game as Game & { winInfo?: WinSummary | null };
+  if (game && gx.winInfo) {
+    e.innerHTML = winHtml(gx.winInfo);
+    e.hidden = false;
+  } else e.hidden = true;
+}
+function winScore() {
+  if (ovEl('score')) syncOverlay('score', true);
+}
+let BARSEQ = 0;
+function barPath(kind: 'rect' | 'left' | 'right', w: number) {
+  const n = 11.5,
+    mid = +(w - n).toFixed(2);
+  if (kind === 'rect') return `M0 0H${w}V32H0Z`;
+  if (kind === 'left')
+    return `M${n} 0H${w}V32H${n}C${n} 23.16 6.35 16 0 16C6.35 16 ${n} 8.84 ${n} 0Z`;
+  return `M${mid} 0H0V32H${mid}C${mid} 23.16 ${mid + 5.15} 16 ${w} 16C${mid + 5.15} 16 ${mid} 8.84 ${mid} 0Z`;
+}
+function barUnitHtml(
+  cls: string,
+  title: string,
+  w: number,
+  kind: 'rect' | 'left' | 'right',
+  track: string,
+  fill: string,
+  pct: number,
+  anchorRight: boolean,
+  capSide: 'left' | 'right',
+  capVal: number,
+) {
+  const id = 'bc' + ++BARSEQ,
+    p = Math.max(0, Math.min(100, pct || 0)),
+    cw = (w * p) / 100,
+    rect = anchorRight
+      ? `<rect x="${(w - cw).toFixed(2)}" y="0" width="${cw.toFixed(2)}" height="32"/>`
+      : `<rect x="0" y="0" width="${cw.toFixed(2)}" height="32"/>`,
+    d = barPath(kind, w);
+  return `<div class="bar-unit ${cls}" title="${esc(title)}"><svg viewBox="0 0 ${w} 32" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="${id}">${rect}</clipPath></defs><path d="${d}" fill="${track}"/><path d="${d}" fill="${fill}" clip-path="url(#${id})"/></svg><span class="bar-cap cap-${capSide}"><b>${capVal}</b></span></div>`;
+}
+function pbBars(u: Unit) {
+  const maxhp = Math.max(1, u.maxhp),
+    hp = Math.max(0, u.hp),
+    sh = Math.max(0, u.shield || 0),
+    maxsh = Math.max(0, HEROES[u.hero].sh || 0),
+    maxmp = Math.max(1, u.maxmp),
+    mp = Math.max(0, u.mp),
+    hpP = (100 * hp) / maxhp,
+    shP = maxsh ? (100 * sh) / maxsh : 0,
+    mpP = (100 * mp) / maxmp,
+    shield = maxsh > 0,
+    tip = (t: string, v: number, m: number) => esc(t + ' ' + v + '/' + m);
+  let h = '';
+  if (shield)
+    h += barUnitHtml(
+      'shield',
+      tip('Shield', sh, maxsh),
+      107,
+      'left',
+      '#7C5F00',
+      '#FFC300',
+      shP,
+      true,
+      'left',
+      sh,
+    );
+  if (shield)
+    h += barUnitHtml(
+      'hp',
+      tip('HP', hp, maxhp),
+      132,
+      'rect',
+      '#662B2B',
+      '#F24956',
+      hpP,
+      true,
+      'left',
+      maxhp,
+    );
+  else
+    h += barUnitHtml(
+      'hp',
+      tip('HP', hp, maxhp),
+      239,
+      'left',
+      '#662B2B',
+      '#F24956',
+      hpP,
+      true,
+      'left',
+      maxhp,
+    );
+  h +=
+    `<div class="bar-gap" aria-hidden="true"></div>` +
+    barUnitHtml(
+      'mp',
+      tip('MP', mp, maxmp),
+      237,
+      'right',
+      '#064D53',
+      '#00A6B5',
+      mpP,
+      false,
+      'right',
+      mp,
+    );
+  return `<div class="pb-bars${shield ? '' : ' no-shield'}" role="group" aria-label="Health, shield and mana">${h}</div>`;
+}
+function playerBarHtml(u: Unit) {
+  const st = statusHtml(u),
+    tag = stateTag(u),
+    upg = u.pts
+      ? `<span class=pb-upg title="${u.pts} upgrade point${u.pts > 1 ? 's' : ''} available" aria-label="Upgrade available"><img src="icons/upg.svg" alt=""></span>`
+      : '';
+  return `<div class=pb-panel><button class=pb-avatar onclick="openTree('${u.hero}',game.units[${u.id}])" aria-label="Open ${esc(u.hero)} skill tree" title="Skill tree${u.pts ? ' — ' + u.pts + ' upgrade point' + (u.pts > 1 ? 's' : '') : ''}">${fig(u.hero)}</button><div class=pb-info><div class=pb-name>${esc(u.hero)}${tag ? ` <span class=pb-tag>${esc(tag)}</span>` : ''}</div><div class=pb-player>${esc(u.pname)}</div></div><div class="stx pb-status">${upg}${st}</div></div>${pbBars(u)}`;
+}
+function actionPanelHtml(u: Unit) {
+  const list = actionsOf(u),
+    dis = (a: Action) => u.mp < a.c || a.dis || (a.t != 'none' && !targetsOf(a, u).length),
+    skills = HEROES[u.hero].s || [];
+  const btns = list
+    .map((a, i) => {
+      const si = i - 1,
+        isSkill = i > 0 && si < skills.length,
+        lvl = isSkill ? u.sl[si] || 0 : 0,
+        canUp = isSkill && u.pts > 0 && lvl < 3,
+        disp = isSkill ? a.n.replace(/\s+Lv\d+$/, '') : a.n,
+        raw = i === 0 ? 'Normal\nAttack' : disp === 'Skip Turn' ? 'Skip\nTurn' : disp,
+        html = raw.split('\n').map(esc).join('<br>'),
+        rom = ['', 'I', 'II', 'III'][lvl] || '',
+        click = canUp ? `upg(${si})` : `pick(${i})`,
+        off = !canUp && dis(a);
+      return `<button class="act-btn${game.sel == a && !canUp ? ' on' : ''}${canUp ? ' upg' : ''}" onclick="${click}" ${off ? 'disabled' : ''} title="${canUp ? esc('Upgrade ' + a.n + ' — tap to spend 1 upgrade point') : ''}">${lvl ? `<span class=lvl>${rom}</span>` : ''}<span class=abn>${html}</span>${a.c ? `<span class=abmp>${a.c} MP</span>` : ''}${SHOWHELP && a.d ? `<span class=abdesc>${esc(a.d)}</span>` : ''}</button>`;
+    })
+    .join('');
+  const upgBox = u.pts
+    ? `<div class=pc-upg><small>${u.pts} upgrade point${u.pts > 1 ? 's' : ''}</small><div class=pc-btns>${skills
+        .map((s, i) => {
+          const lv = u.sl[i] || 0;
+          return `<button onclick="upg(${i})" ${lv >= 3 ? 'disabled' : ''}>${esc(s[0])} Lv ${lv}→${lv + 1}</button>`;
+        })
+        .join('')}</div></div>`
+    : '';
+  const passive = SHOWHELP
+    ? `<aside class=passive-card><b>${esc(u.hero)}</b><small>Passive</small><p>${esc(HEROES[u.hero].p)}</p>${upgBox}</aside>`
+    : '';
+  return `<div class="panel-inner${SHOWHELP ? ' showhelp' : ''}">${passive}<div class="act-wrap">${btns}<button class="help-btn${SHOWHELP ? ' on' : ''}" onclick="toggleHelp()" aria-label="${SHOWHELP ? 'Hide skill descriptions' : 'Show skill descriptions'}" title="${SHOWHELP ? 'Hide details' : 'Show skill details'}">${SHOWHELP ? '×' : ''}</button></div></div>`;
 }
 function render() {
-  game.shown = game.shown || {};
-  document.querySelectorAll<HTMLElement>('i[data-k]').forEach((i) => {
-    const w = i.parentElement!.clientWidth;
-    if (w) game.shown![i.dataset.k!] = (100 * i.getBoundingClientRect().width) / w;
-  });
-  for (const T of game.teams)
-    $('#t' + T).innerHTML =
-      `<h3 style="color:var(--${T == 'A' ? 'a' : 'b'})">${game.names[T]}</h3>` +
-      game.units
-        .filter((u) => u.team == T && !u.gone)
-        .map((u) => {
-          const tg =
-              game.sel &&
-              !game.busy &&
-              targetsOf(game.sel, game.cur!).includes(u) &&
-              !(game.pk || []).includes(u),
-            st: string[] = [];
-          if (!u.alive)
-            st.push(
-              u.perm
-                ? '@gone'
-                : u.hero == 'Skeleton' || hasRespawns()
-                  ? '@respawn ' + (u.rev + 1)
-                  : '@dead',
-            );
-          if (game.mode == 'king' && u.king) st.push('#King');
-          if (game.mode == 'crown' && game.crown === u.id) st.push('#Crown');
-          if (u.pts) st.push('%Upgrade');
-          if (u.stun) st.push((u.frozen > 0 ? '!frozen ' : '!stun ') + u.stun);
-          if (u.nirv) st.push('^nirvana');
-          if (u.prot) st.push('^protected x' + u.prot);
-          if (u.meloT) st.push('^less dmg taken -' + (u.meloV || 3));
-          u.boosts.forEach((b) => st.push('^dmg +' + b.v));
-          if (u.triple) st.push('^' + u.triple + ' rolls');
-          if (u.halfT) st.push('!half dmg');
-          if (u.poison) st.push('!poison ' + u.poison);
-          if (u.capT) st.push('!dmg cap 2');
-          if (u.clean) st.push('^ailment-proof ' + u.clean);
-          if (u.doll) st.push('!doll');
-          if (u.hero == 'Berserker') st.push('^rage +' + u.rage);
-          if (u.hero == 'Thief' && u.fast) st.push('^extra roll');
-          if (u.nextDouble) st.push('^acts twice next turn');
-          if (u.beacon && u.beacon.length) st.push('^beacon ' + u.beacon[0]);
-          if (u.moon > 0) st.push('^invisible ' + u.moon);
-          if (u.intim > 0) st.push('!intimidated ' + u.intim);
-          if (u.bait > 0) st.push('^bait ' + u.bait);
-          if (u.sil && u.sil.n > 0) st.push('!silenced ' + HEROES[u.hero].s[u.sil.i][0]);
-          if (u.fire > 0) st.push('^on fire x' + (1 + u.fire));
-          if (u.minion) st.push(u.ttl + ' turns left');
-          if (u.extra > 0) st.push('^extra action');
-          if (u.hero == 'Rogue' && u.kills) st.push('^bloodsport +' + 2 * u.kills);
-          const tip = `${HEROES[u.hero].p}\nKills ${u.kills} · Deaths ${u.deaths} · Assists ${u.assists}\nDealt ${u.dealt} · Healed ${u.healed} · Taken ${u.taken}\nSkill levels ${u.sl.join('/')} · XP ${u.xp}/${u.next}`;
-          const pv0 = game.pv && game.pv[u.id + 'hp'],
-            cur0 = u.hp / u.maxhp,
-            fx = pv0 == null ? '' : cur0 < pv0 - 0.001 ? 'hit' : cur0 > pv0 + 0.001 ? 'heal' : '';
-          return `<div class="card ${T} ${fx} ${u.alive ? '' : 'dead'} ${game.cur == u && !winner() ? 'act' : ''} ${tg ? 'tgt' : ''}" title="${tip}" onclick="clickCard(${u.id})">
-  <div class=hd><span class=nm><b>${u.hero}</b>${rank(u)}</span>${u.deaths ? `<span class=dc title="Deaths">${ico('death')}${u.deaths}</span>` : ''}</div><div class=pn${pnAttr(u)}>${u.pname}</div>${st.length ? `<div class=chips>${st.map((x) => `<i class="chip${x == '%Upgrade' ? ' up' : ''}">${STATUS_MARKS[x[0]] ? ico(STATUS_MARKS[x[0]]) + x.slice(1) : x}</i>`).join('')}</div>` : ''}
-  ${statRow('hp', u.hp / u.maxhp, u.hp + '/' + u.maxhp, 'var(--ok)', u.id)}${statRow('mp', u.mp / u.maxmp, u.mp + '/' + u.maxmp, 'var(--mp)', u.id)}${HEROES[u.hero].sh ? statRow('sh', u.shield / HEROES[u.hero].sh!, u.shield + '/' + HEROES[u.hero].sh, 'var(--sh)', u.id) : ''}
-  <div class=xp>${barFill(u.id + 'xp', (u.xp - (u.next - game.step)) / game.step, '')}</div></div>`;
-        })
-        .join('');
-  const dm = hasRespawns(),
-    kg = game.mode == 'king',
-    side = (T: TeamId) => {
-      const us = game.units.filter((u) => u.team == T && !u.minion),
-        al = living(us).length,
-        K = kg ? game.units[game.kings[T]] : null,
-        sc = dm ? game.score[T] : sum(us.map((u) => u.kills)),
-        pct = dm
-          ? Math.min(100, (100 * sc) / game.goal)
-          : kg
-            ? (100 * K!.hp) / K!.maxhp
-            : (100 * al) / us.length;
-      return `<div class="sd ${T}"><div class=tn>${game.names[T]}</div><div class=bg>${sc}</div><div class=sbar><i style="width:${pct}%"></i></div><div class=sub>${dm ? 'first to ' + game.goal : kg ? 'king ' + K!.hp + '/' + K!.maxhp + ' HP' : al + '/' + us.length + ' alive'}</div></div>`;
-    };
-  $('#score').innerHTML = game.teams.map(side).join('<div class=vs><span>VS</span></div>');
-  $('#board').innerHTML = board();
+  const scoreEl = document.querySelector<HTMLElement>('#score');
+  if (scoreEl) {
+    scoreEl.innerHTML = topScoreHtml();
+    scoreEl.classList.toggle('many', game.teams.length > 2);
+  }
+  const tu = document.querySelector<HTMLElement>('#turn');
+  if (tu) tu.textContent = 'Turn ' + String(Math.max(1, game.tick)).padStart(2, '0');
+  const sbOv = document.querySelector<HTMLElement>('#ovScore');
+  if (sbOv && !sbOv.hidden) {
+    const sb = document.querySelector<HTMLElement>('#sbBody');
+    if (sb) sb.innerHTML = sbHtml();
+  }
   updateStage();
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() =>
-      document
-        .querySelectorAll<HTMLElement>('i[data-to]')
-        .forEach((i) => (i.style.width = i.dataset.to + '%')),
-    ),
-  );
-  game.pv = Object.assign(game.pv || {}, game.pvn);
-  game.pvn = {};
-  const w = winner();
+  requestAnimationFrame(() => requestAnimationFrame(() => layoutStage()));
+  const w = winner(),
+    hud = document.querySelector<HTMLElement>('#hud'),
+    gx = game as Game & { winInfo?: WinSummary | null };
   if (w && !game.won) {
     game.won = 1;
     SFX.play('win');
     recordMatch(w);
+    gx.winInfo = winData(w);
+    renderWin();
   }
-  if (w)
-    return setPanel(
-      `<h2> ${game.names[w]} wins!</h2>${mvpHtml()}<div class=btns style="margin-top:12px"><button class=go onclick="leave()">New game</button></div>`,
-      'win',
-    );
-  const u = game.cur!;
-  if (game.busy) return setPanel('Resolving...', 'busy');
+  if (!w) {
+    const e = document.querySelector<HTMLElement>('#ovWin');
+    if (e) e.hidden = true;
+    if (gx.winInfo) {
+      gx.winInfo = null;
+      if (e) e.innerHTML = '';
+    }
+  }
+  if (hud) {
+    hud.classList.remove('won');
+    hud.classList.toggle('help', SHOWHELP && !w);
+  }
+  const u = game.cur;
+  const pb = document.querySelector<HTMLElement>('#playerbar');
+  if (!u) {
+    if (pb) pb.innerHTML = '';
+    setPanel('', 'none');
+    return;
+  }
+  if (pb) pb.innerHTML = playerBarHtml(u);
+  if (game.busy) {
+    setPanel('<div class="hud-busy"><span class="spin"></span> Resolving…</div>', 'busy');
+    return;
+  }
   setPanel(
-    `<h3>${u.name}'s turn (${game.names[u.team]}) — HP ${u.hp} · MP ${u.mp}</h3><small style="color:var(--mu)">${HEROES[u.hero].p}</small><div class=btns style="margin-top:10px">` +
-      actionsOf(u)
-        .map(
-          (a, i) =>
-            `<button onclick="pick(${i})" ${u.mp < a.c || a.dis || (a.t != 'none' && !targetsOf(a, u).length) ? 'disabled' : ''} style="${game.sel == a ? 'outline:2px solid var(--ink)' : ''}">${a.n}${a.c ? ` (${a.c} MP)` : ''}<small>${a.d}</small></button>`,
-        )
-        .join('') +
-      `</div>${u.pts ? `<div>${ico('upg')} <b>${u.pts}</b> upgrade point(s):<div class=btns style="margin-top:8px">${HEROES[u.hero].s.map((s, i) => `<button onclick="upg(${i})" ${u.sl[i] >= 3 ? 'disabled' : ''}>Upgrade ${s[0]} (Lv ${u.sl[i]}→${u.sl[i] + 1})</button>`).join('')}</div><small style="margin-top:8px">Each level: −1 MP cost and a stronger effect (attack skills +2 dmg, heals/MP +2, stun/curse odds +1, buffs +1). Max level 3.</small></div>` : ''}${game.sel ? '<p> Pick a highlighted target for <b>' + game.sel.n + '</b>' + (game.sel.t == 'enemy2' ? ' (two targets)' : '') + '</p>' : '<p>Choose an action.</p>'}`,
-    't' + u.id + '-' + game.tick,
+    actionPanelHtml(u),
+    't' +
+      u.id +
+      '-' +
+      game.tick +
+      '-' +
+      (game.sel ? game.sel.n : '') +
+      '-' +
+      SHOWHELP +
+      '-' +
+      u.mp +
+      '-' +
+      u.pts +
+      '-' +
+      u.sl.join(''),
   );
 }
 const setup = {
@@ -1783,7 +2162,6 @@ async function start() {
   $('#game').hidden = false;
   buildStage();
   buildChat();
-  gtab('heroes');
   await advance();
   game.busy = false;
   render();

@@ -244,37 +244,93 @@
       </div>
     </div>
     <div id="game" hidden>
-      <div>
-        <div class="btns" style="justify-content: flex-end; margin-bottom: 12px">
-          <button class="snd" onclick="SFX.toggle()">Sound: on</button
-          ><button onclick="openGuide()">Guide</button><button onclick="askLeave()">Menu</button
-          ><button
-            onclick="
-              openTree(game.cur ? game.cur.hero : game.units[0].hero, game.cur || game.units[0])
-            "
+      <header id="hudtop">
+        <div id="turn" aria-hidden="true">Turn 01</div>
+        <div class="top-side">
+          <button class="top-btn" id="btnMenu" onclick="askLeave()" aria-label="Menu" title="Menu">
+            <img src="icons/nav-menu.svg" alt="" />
+          </button>
+          <button
+            class="top-btn"
+            id="btnScoreboard"
+            onclick="toggleOverlay('score')"
+            aria-label="Scoreboard"
+            title="Scoreboard"
           >
-            Skill trees
+            <img src="icons/nav-scoreboard.svg" alt="" />
           </button>
         </div>
-        <div id="mpgbar" class="card" hidden style="margin-bottom: 12px"></div>
-        <div id="score"></div>
-        <div id="arena"></div>
+        <div id="score" class="top-score" aria-label="Score"></div>
+        <div class="top-side right">
+          <button
+            class="top-btn"
+            id="btnChat"
+            onclick="toggleOverlay('chat')"
+            aria-label="Chat"
+            title="Chat"
+          >
+            <img src="icons/nav-chat.svg" alt="" />
+          </button>
+          <button
+            class="top-btn"
+            id="btnLog"
+            onclick="toggleOverlay('log')"
+            aria-label="Log"
+            title="Log"
+          >
+            <img src="icons/nav-log.svg" alt="" />
+          </button>
+        </div>
+      </header>
+      <div id="mpgbar" class="card" hidden style="margin-bottom: 8px"></div>
+      <div id="arenaWrap"><div id="arena"></div></div>
+      <section id="hud">
+        <div id="playerbar"></div>
         <div id="panel"></div>
-        <div class="chat" id="chat"></div>
-        <div class="seg" id="gtabs">
-          <button class="on" data-t="heroes" onclick="gtab('heroes')">Heroes</button
-          ><button data-t="scores" onclick="gtab('scores')">Scoreboard</button
-          ><button class="tlog" data-t="log" onclick="gtab('log')">Log</button>
-        </div>
-        <div class="cols">
-          <div class="team" id="tA"></div>
-          <div class="team" id="tB"></div>
-        </div>
-        <div id="stage" onclick="closeStage()"></div>
-        <div id="notice" hidden></div>
-        <div id="board"></div>
+      </section>
+      <div
+        id="ovScore"
+        class="scoreov"
+        hidden
+        onclick="if (event.target == this) closeOverlay('score');"
+      >
+        <div class="sb-panel"><div id="sbBody"></div></div>
       </div>
-      <div id="log"></div>
+      <div id="ovWin" class="winov" hidden></div>
+      <div id="ovMenu" class="menuov" hidden onclick="if (event.target == this) closeMenu();">
+        <div class="menu-panel">
+          <i class="mcorner tr"></i><i class="mcorner bl"></i>
+          <h2>Menu</h2>
+          <button class="menu-btn yellow" onclick="menuOpen('guide')">Guide</button>
+          <button class="menu-btn yellow" onclick="menuOpen('settings')">Setting</button>
+          <button class="menu-btn red" onclick="menuOpen('leave')">Leave Game</button>
+        </div>
+      </div>
+      <div
+        id="ovChat"
+        class="chatov"
+        hidden
+        onclick="if (event.target == this) closeOverlay('chat');"
+      >
+        <div class="chat-drawer"><div class="chat-inner" id="chat"></div></div>
+      </div>
+      <div id="ovLog" class="ov" hidden onclick="if (event.target == this) closeOverlay('log');">
+        <div class="ovbox logbox">
+          <div class="ovhead">
+            <h2>Log</h2>
+            <button onclick="closeOverlay('log')">Close</button>
+          </div>
+          <div id="log"></div>
+        </div>
+      </div>
+      <div id="stage" onclick="closeStage()"></div>
+      <div id="notice" hidden></div>
+    </div>
+    <div id="rotate" role="alert">
+      <div>
+        <b>Rotate your device</b
+        ><span>DRPG is played in landscape. Turn your device sideways or widen the window.</span>
+      </div>
     </div>
     <script src="engine.js"></script>
     <script src="ui.js"></script>

@@ -2002,7 +2002,7 @@ function uiSay(t) {
     if (!u)
         return;
     if (online.on && online.started)
-        mpSend({ t: 'chat', id: u.id, text: String(t).slice(0, 60) });
+        mpSend({ t: 'chat', id: u.id, text: String(t).slice(0, 240) });
     say(u, t);
 }
 globalThis.render = function () {

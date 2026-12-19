@@ -1098,12 +1098,21 @@ function rollAttack(u, m) {
         tot = Math.min(tot, 2);
         note += ' (capped at 2)';
     }
-    return { rolls, base, tot, note: `${note} = <b>${tot}</b>` };
+    return { rolls, base, tot, mods: f, note: `${note} = <b>${tot}</b>` };
 }
 async function attack(u, t, m) {
     m.tgt = t;
     const a = rollAttack(u, m);
-    await show(u.name + ' attack', a.rolls, a.note);
+    await show(u.name + ' attack', a.rolls, a.note, {
+        kind: 'attack',
+        u,
+        t,
+        rolls: a.rolls,
+        note: a.note,
+        tot: a.tot,
+        base: a.base,
+        mods: a.mods,
+    });
     if (u.hero == 'Pirate' && a.base > 6) {
         u.sd = (u.sd || 0) + 2;
         log(`${u.name}: Sea Dog, +2 permanent damage (total +${u.sd})`);
@@ -1148,11 +1157,20 @@ async function defend(u, t, tot) {
     }
     if (t.stun > 0 || t.nirv > 0 || t.doll) {
         log(t.name + ' cannot defend');
+        if (typeof rollNoDefense === 'function')
+            rollNoDefense(u, t, tot);
         applyDamage(t, tot, u);
     }
     else {
         const r = d6();
-        await show(t.name + ' defense', [r], r == 6 ? 'Reflect!' : r >= 4 ? 'Half damage' : 'No block');
+        await show(t.name + ' defense', [r], r == 6 ? 'Reflect!' : r >= 4 ? 'Half damage' : 'No block', {
+            kind: 'defense',
+            u: t,
+            atk: u,
+            roll: r,
+            tot,
+            note: r == 6 ? 'Reflect!' : r >= 4 ? 'Half damage' : 'No block',
+        });
         if (r == 6)
             applyDamage(u, tot, t);
         else
